@@ -43,6 +43,7 @@
     }
 
     let stopSpam = function () {
+        setTimeout(panelInstance.destroy, 5000)
         if (document.activeElement.id === "chatInput") ui.chat.hideInput()
         spamming = false
         vals.time = 0
@@ -121,7 +122,6 @@
 
         if (e.toLowerCase().startsWith("stop spam")) {
             stopSpam();
-            setTimeout(panelInstance.destroy, 5000)
         }
 
         if (vals._startTime === 1) {
