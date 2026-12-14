@@ -148,10 +148,8 @@ and ensure the server's cwd is MrWade).
 
 ## Quick checklist
 
-- [ ] Used MrWade (`get_game_map` → `inspect_schema` → `find_references` →
-      `read_symbol`) before coding.
+- [ ] Used MrWade (`get_game_map` → `inspect_schema` → `find_references` → `read_symbol`) before coding.
 - [ ] Wrapped game methods instead of replacing them, and handled resets.
 - [ ] Registered new module in `src/main.js` `scripts`.
 - [ ] Uses BUIM section with a unique prefix and cleans up on disable.
-- [ ] No edits to `classified/` used by loaded code.
-- [ ] Tested in GeoFS with Tampermonkey (and/or `verify_userscript`).
+- [ ] No edits to `classified/` used by loaded code

@@ -43,6 +43,7 @@ const scripts = {
     overG: getUrl("scripts/overg/main.js"),
     spam: getUrl("scripts/spam/main.js"),
     nametags: getUrl("scripts/nametags/main.js"),
+    christmasSnow: getUrl("scripts/christmasSnow/main.js"),
 
     //slew: getUrl("scripts/external/slew/slew.js") 
 }
