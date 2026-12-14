@@ -26,24 +26,36 @@
     .addItem("Row 2 Seperator", "row2Sep", "text", " ")
     .addItem("Font size", "fontSize", "number", 12)
 
+    function formatDistance(meters) {
+        if (meters < 1000) return meters.toFixed(0) + " m";
+        return (meters / 1000).toFixed(2) + " km";
+    }
+
     let updateCallsigns = function() {
-        multiplayer.visibleUsers.forEach((o) => {
-            if (labUi.isEnabled) {
-                const acid = labUi.getBool("acid") ? o.accountId : "";
-                const cs = labUi.getBool("cs") ? o.callsign : "";
-                const aircraft = labUi.getBool("aircraft") ? aircraft_codes.get(o.aircraft.toString()) : "";
+        const row1Sep = labUi.get("row1Sep") ?? " | ";
+        const row2Sep = labUi.get("row2Sep") ?? " ";
 
-                let distance = labUi.getBool("distance") ? (o.distance / 1000).toFixed(2) + " km" : "";
-                if (distance < 1) {
-                    distance = (o.distance).toFixed(0) + " m";
-                }
+        Object.values(multiplayer.visibleUsers).forEach((o) => {
+            if (!o.label) return;
 
-                const airspeed = labUi.getBool("airspeed") ? o.airspeed.toFixed(0) + " kts" : "";
+            if (!labUi.isEnabled) {
+                o.label.text = o.callsign;
+                return;
+            }
 
-                o.label.text = [acid, cs].filter(Boolean).join(labUi.getString("row1Sep")) + "\n" + [aircraft, distance, airspeed].filter(Boolean).join(labUi.getString("row2Sep"));
-              }
+            const acid = labUi.getBool("acid") ? o.acid : "";
+            const cs = labUi.getBool("cs") ? o.callsign : "";
+            const aircraft = labUi.getBool("aircraft") ? aircraft_codes.get(String(o.aircraft)) : "";
 
-              o.label.text = o.callsig;
+            const distance = labUi.getBool("distance") && typeof o.distance === "number"
+                ? formatDistance(o.distance)
+                : "";
+
+            const airspeed = labUi.getBool("airspeed") && o.lastUpdate && o.lastUpdate.st && typeof o.lastUpdate.st.as === "number"
+                ? o.lastUpdate.st.as.toFixed(0) + " kts"
+                : "";
+
+            o.label.text = [acid, cs].filter(Boolean).join(row1Sep) + "\n" + [aircraft, distance, airspeed].filter(Boolean).join(row2Sep);
         })
     }
 
