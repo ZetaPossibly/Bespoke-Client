@@ -21,7 +21,6 @@
     return d;
   }
 
-  // capture mouse
   function requestLock() {
     const canvas = document.querySelector("canvas");
     if (canvas && document.pointerLockElement !== canvas) {
@@ -74,20 +73,14 @@
     releaseLock();
   }
 
-  // ─── Keybind ──────────────────────────────────────────────────────────────
   freeLookUi.addShortcut(
     "Use Freelook: ",
     "hotkey",
     "KeyZ&,false&,false&,false&,false",
-    (e) => {
-      activate();
-    },
-    (e) => {
-      deactivate();
-    },
+    () => activate(),
+    () => deactivate(),
   );
 
-  // ─── Per-frame render loop ────────────────────────────────────────────────
   geofs.api.viewer.scene.preRender.addEventListener(() => {
     const resetSpeed = parseFloat(freeLookUi.get("ResetSpeed")) || 0.25;
     const dt = window.gameDeltaTime || 0;
@@ -128,8 +121,8 @@
   window.addEventListener("mousemove", (e) => {
     if (!isActive) return;
 
-    let dx = e.movementX;
-    let dy = e.movementY;
+    const dx = e.movementX;
+    const dy = e.movementY;
 
     const isCockpit = geofs.camera.currentModeName === "cockpit";
 

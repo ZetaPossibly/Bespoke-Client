@@ -3,7 +3,6 @@
 
     const overgUi = new window.BUIM("OverG Shaders", "overg");
 
-    // Display Controls
     overgUi
         .addItem("Cockpit Only", "cockpitOnly", "checkbox", true)
         .addItem("OverG Enabled", "overEnabled", "checkbox", true)
@@ -19,35 +18,30 @@
             true,
         )
 
-    // Helper to safely parse numbers with fallback
-    function safeParseFloat(val, fallback) {
-        let n = parseFloat(val);
-        return isNaN(n) ? fallback : n;
+    function parseNum(val, fallback) {
+        const n = parseFloat(val);
+        return Number.isNaN(n) ? fallback : n;
     }
 
     function getUpdatedConf() {
         return {
-            // Positive G settings
-            baseTolerance: safeParseFloat(overgUi.get("gTol"), 5.0),
+            baseTolerance: parseNum(overgUi.get("gTol"), 5.0),
             gSuitBonus: overgUi.getBool("gSuitEnabled") ? 1.5 : 0,
             agsmBonus: overgUi.getBool("agsmEnabled") ? 3.0 : 0,
 
-            // Negative G settings (humans tolerate far less -G than +G)
-            negBaseTolerance: safeParseFloat(overgUi.get("negGTol"), -2.0),
+            // Humans tolerate far less -G than +G.
+            negBaseTolerance: parseNum(overgUi.get("negGTol"), -2.0),
             cockpitOnly: overgUi.getBool("cockpitOnly"),
-
             overEnabled: overgUi.getBool("overEnabled"),
             underEnabled: overgUi.getBool("underEnabled"),
 
-            // --- Realism tuning (aviation-medicine derived, not exposed in UI) ---
-            posSaturationRange: 2.5, // G past tolerance needed to go from onset -> full blackout
-            negSaturationRange: 1.5, // G past tolerance needed to go from onset -> full redout (vascular engorgement is quicker than +Gz greyout)
-
-            onsetPenaltyPerGs: 0.35, // +Gz tolerance lost per G/s of onset rate ("push-pull effect": rapid onset outruns the baroreceptor reflex)
-            onsetPenaltyMax: 2.5, // cap, matches centrifuge studies showing ~2-3G tolerance loss under rapid onset
-
+            // Aviation-medicine tuning, not exposed in the UI.
+            posSaturationRange: 2.5, // G past tolerance to reach full blackout
+            negSaturationRange: 1.5, // vascular engorgement is quicker than +Gz greyout
+            onsetPenaltyPerGs: 0.35, // +Gz tolerance lost per G/s; rapid onset outruns the baroreceptor reflex
+            onsetPenaltyMax: 2.5, // matches centrifuge data on rapid-onset tolerance loss
             blackoutAttackTau: 1.2, // s, greyout/tunnel closing in
-            blackoutReleaseTau: 2.5, // s, cerebral reperfusion lag - vision doesn't snap back the instant G drops
+            blackoutReleaseTau: 2.5, // s, cerebral reperfusion lag
             redoutAttackTau: 0.35, // s, ocular vascular engorgement is fast
             redoutReleaseTau: 1.5, // s
         };
@@ -59,8 +53,7 @@
         G_CONFIG = getUpdatedConf();
     }, 1000);
 
-    // fetch shader
-    const shaderURL = getUrl(geofs.version === "3.9" ? "scripts/overg/3.9overlay.glsl" : "scripts/overg/4.0overlay.glsl")
+    const shaderURL = getUrl(geofs.version === "3.9" ? "scripts/overg/3.9overlay.glsl" : "scripts/overg/4.0overlay.glsl");
     const response = await fetch(shaderURL);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     geofs["overgOverlay.glsl"] = await response.text();
@@ -69,49 +62,34 @@
         return Math.max(0, Math.min(1, x));
     }
 
-    // Asymmetric exponential approach: different time constant depending on whether
-    // we're building the effect up or letting it recover.
+    // Asymmetric exponential approach: separate time constants for building the
+    // effect up and letting it recover.
     function approach(current, target, attackTau, releaseTau, dt) {
         const tau = target > current ? attackTau : releaseTau;
         const alpha = 1 - Math.exp(-dt / Math.max(tau, 0.0001));
         return current + (target - current) * alpha;
     }
 
-    let lastG = 1.0; // G at last frame, used to compute onset rate (dG/dt)
+    let lastG = 1.0; // previous frame's G, for onset rate (dG/dt)
+    let blackoutLevel = 0;
+    let redoutLevel = 0;
 
     function getGState() {
         let dt = window.gameDeltaTime;
-        if (typeof dt !== "number" || isNaN(dt) || dt <= 0) {
-            dt = 0.016;
-        }
+        if (!(dt > 0)) dt = 0.016;
         dt = Math.min(dt, 0.1);
 
-        // Safely retrieve loadFactor (fallback to 1.0G if undefined, null, or NaN during plane spawn/reset)
-        let rawG = geofs?.animation?.values?.loadFactor;
-        let currentG = typeof rawG === "number" && !isNaN(rawG) ? rawG : 1.0;
+        // loadFactor can be undefined or NaN during plane spawn/reset.
+        const rawG = geofs?.animation?.values?.loadFactor;
+        let currentG = typeof rawG === "number" && !Number.isNaN(rawG) ? rawG : 1.0;
 
-        // Clamp extreme physics glitches (e.g. crash/respawn loadFactor spikes)
+        // Clamp extreme physics glitches (crash/respawn spikes).
         currentG = Math.max(-15.0, Math.min(25.0, currentG));
 
-        // G-onset rate (only the +Gz direction is used for the tolerance penalty below -
-        // the rapid-onset tolerance-loss effect is specifically documented for +Gz)
-        let dG = currentG - lastG;
-        let onsetRate = Math.max(0, dG / dt);
+        // Only +Gz gets the rapid-onset tolerance penalty.
+        const onsetRate = Math.max(0, (currentG - lastG) / dt);
         lastG = currentG;
 
-        // Init persistent state on the function itself (survives across calls, self-contained)
-        if (
-            typeof getGState.blackoutLevel !== "number" ||
-            isNaN(getGState.blackoutLevel)
-        )
-            getGState.blackoutLevel = 0;
-        if (
-            typeof getGState.redoutLevel !== "number" ||
-            isNaN(getGState.redoutLevel)
-        )
-            getGState.redoutLevel = 0;
-
-        // --- Effective tolerances ---
         const onsetPenalty = Math.min(
             onsetRate * G_CONFIG.onsetPenaltyPerGs,
             G_CONFIG.onsetPenaltyMax,
@@ -123,27 +101,25 @@
             onsetPenalty;
         const effToleranceNeg = G_CONFIG.negBaseTolerance;
 
-        // --- G excess past tolerance -> target visual strength ---
         const posExcess = Math.max(0, currentG - effTolerancePos);
         const negExcess = Math.max(0, effToleranceNeg - currentG);
 
-        let targetBlackout = G_CONFIG.overEnabled
+        const targetBlackout = G_CONFIG.overEnabled
             ? clamp01(posExcess / G_CONFIG.posSaturationRange)
             : 0;
-        let targetRedout = G_CONFIG.underEnabled
+        const targetRedout = G_CONFIG.underEnabled
             ? clamp01(negExcess / G_CONFIG.negSaturationRange)
             : 0;
 
-
-        getGState.blackoutLevel = approach(
-            getGState.blackoutLevel,
+        blackoutLevel = approach(
+            blackoutLevel,
             targetBlackout,
             G_CONFIG.blackoutAttackTau,
             G_CONFIG.blackoutReleaseTau,
             dt,
         );
-        getGState.redoutLevel = approach(
-            getGState.redoutLevel,
+        redoutLevel = approach(
+            redoutLevel,
             targetRedout,
             G_CONFIG.redoutAttackTau,
             G_CONFIG.redoutReleaseTau,
@@ -155,17 +131,9 @@
             (!G_CONFIG.cockpitOnly ||
                 geofs?.animation?.values?.view === "cockpit");
 
-        let outBlackout = uiActive ? getGState.blackoutLevel : 0;
-        let outRedout = uiActive ? getGState.redoutLevel : 0;
-
-        // Final NaN guard before hitting WebGL uniforms
-        if (typeof outBlackout !== "number" || isNaN(outBlackout))
-            outBlackout = 0;
-        if (typeof outRedout !== "number" || isNaN(outRedout)) outRedout = 0;
-
         return {
-            blackout: outBlackout,
-            redout: outRedout,
+            blackout: uiActive ? blackoutLevel : 0,
+            redout: uiActive ? redoutLevel : 0,
         };
     }
 
@@ -181,7 +149,7 @@
             geofs.api.viewer.scene.postProcessStages.add(geofs.fx.overg.shader);
         },
         update: function () {
-            let state = getGState();
+            const state = getGState();
             geofs.fx.overg.shader.uniforms.blackoutStrength = state.blackout;
             geofs.fx.overg.shader.uniforms.redoutStrength = state.redout;
         },
@@ -196,7 +164,7 @@
     setInterval(() => {
         if (geofs.api.viewer.scene.postProcessStages._activeStages.at(-1) !== geofs.fx.overg.shader) {
             geofs.api.viewer.scene.postProcessStages.remove(geofs.fx.overg.shader);
-            geofs.fx.overg.create()
+            geofs.fx.overg.create();
         }
-    }, 1000) // ensure the shader is always active, if adv atmo renders after.
+    }, 1000); // keep the shader last in case adv atmo renders after it
 })();

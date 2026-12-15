@@ -1,9 +1,3 @@
-/**
- * Utility: Chat Fix
- * -----------------
- * Adds a keybind that opens the GeoFS chat input. The handler parameter is
- * named `section` so the game's global `ui` stays visible inside it.
- */
 (function () {
     "use strict";
 

@@ -1,4 +1,3 @@
-// Fully asynchronous and non-blocking rendering pipeline
 (function (global) {
   'use strict';
 
@@ -42,7 +41,7 @@
     }
   };
 
-  // Helper to create a GLSL material property for proximity fading standard geometries like WallGraphics
+  // GLSL material for proximity fading on WallGraphics
   function getProximityFadeMaterial(color, nearDistance, farDistance) {
     const materialType = 'GeoFSWallProximityFade';
 
@@ -104,7 +103,6 @@
     return new WallProximityFadeMaterialProperty(color, nearDistance, farDistance);
   }
 
-  // Small canvas-drawn triangular arrow for heading billboards
   function buildArrowCanvas(cssColor) {
     const size = 32;
     const canvas = document.createElement('canvas');
@@ -182,7 +180,6 @@
     altitudeWallStepMeters: 20,
     altitudeWallOutline: false,
 
-    // --- Altitude Wall Proximity Fade Settings ---
     altitudeWallProximityFade: true,
     altitudeWallProximityFadeNearDistance: 500, // Distance (m) where wall becomes completely transparent
     altitudeWallProximityFadeFarDistance: 5000,  // Distance (m) where wall reaches full opacity
@@ -190,17 +187,10 @@
     activeIndex: null,
     activeStyle: { color: '#ff00ff', pointSize: 16, outlineColor: '#ffffff' },
 
-    // --- per-type styling ---
     typeStyles: {},
-
-    // --- filtering ---
     filter: null,
-
-    // --- interaction ---
     onWaypointClick: null,
     onWaypointHover: null,
-
-    // --- description popup ---
     descriptionFormatter: null
   };
 
@@ -226,7 +216,6 @@
       this._setupPicking();
     }
 
-    // static helpers
     static mergeOptions(base, override) {
       const merged = { ...base, ...override };
       merged.typeStyles = { ...(base.typeStyles || {}), ...(override.typeStyles || {}) };
@@ -266,7 +255,6 @@
       });
     }
 
-    // config and data
     configure(partialOptions = {}) {
       this.options = GeoFSWaypointVisualizer.mergeOptions(this.options, partialOptions);
       this._render();
@@ -366,7 +354,6 @@
       this.viewer.dataSources.remove(this._dataSource, true);
     }
 
-    // internal rendering
     _resolveTypeStyle(type) {
       const overrides = this.options.typeStyles;
       return {
@@ -435,7 +422,6 @@
         }
       });
 
-      // Query terrain provider asynchronously for waypoints lacking altitude
       if (missingIndices.length > 0 && token === this._renderToken) {
         let terrainHeights = null;
         const terrainProvider = this.viewer.terrainProvider;
@@ -464,7 +450,7 @@
             groundHeight = Util.feetToMeters(this.options.defaultAltitudeFt || 0);
           }
 
-          // Offset height slightly above terrain level to avoid clipping
+          // Small offset keeps the point from clipping into the terrain.
           const finalHeight = groundHeight + (this.options.terrainOffsetMeters || 30);
           const h = this.options.heightReference === 'clamp' ? 0 : finalHeight;
           positions[idx] = Cesium.Cartesian3.fromDegrees(wp.lon, wp.lat, h);
@@ -475,24 +461,18 @@
       return { positions, heights };
     }
 
-    // Non-blocking rendering
     async _render() {
       const token = ++this._renderToken;
       const opts = this.options;
       const waypoints = opts.filter ? this._waypoints.filter(opts.filter) : this._waypoints;
       const indexed = waypoints.map(wp => ({ wp, index: this._waypoints.indexOf(wp) }));
 
-      // Step 1: Async position resolution
       const resolved = await this._resolvePositionsAsync(indexed, token);
       if (token !== this._renderToken) return;
 
-      const positions = resolved.positions;
-      const heights = resolved.heights;
+      const { positions, heights } = resolved;
 
-      // Step 2: Clear old visual entities
       this._dataSource.entities.removeAll();
-
-      // Step 3: Batch build entities asynchronously without blocking main thread
       await this._buildEntitiesAsync(indexed, positions, heights, token);
     }
 
@@ -507,7 +487,7 @@
       for (let i = 0; i < indexed.length; i++) {
         if (token !== this._renderToken) return;
 
-        // Yield to browser event loop every batchSize items to remain non-blocking
+        // Let the browser paint between batches.
         if (i > 0 && i % batchSize === 0) {
           await new Promise(resolve => setTimeout(resolve, 0));
           if (token !== this._renderToken) return;
@@ -558,11 +538,11 @@
 
         if (opts.showLabels) {
           const labelText = opts.labelFormatter ? opts.labelFormatter(wp, index, this) : this._defaultLabelText(wp, index);
-          const normalizedLabelText = typeof labelText === 'string' ? labelText.trim() : '';
+          const text = typeof labelText === 'string' ? labelText.trim() : '';
 
-          if (normalizedLabelText) {
+          if (text) {
             entityOptions.label = new Cesium.LabelGraphics({
-              text: normalizedLabelText,
+              text,
               font: opts.labelFont,
               fillColor: Util.toColor(opts.labelFillColor),
               outlineColor: Util.toColor(opts.labelOutlineColor),

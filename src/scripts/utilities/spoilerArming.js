@@ -1,6 +1,4 @@
 /**
- * Utility: Spoiler Arming
- * -----------------------
  * Arms the spoilers in the air. On touchdown the airbrakes deploy once and the
  * arming clears. A green "SPLR ARM" label shows on the spoiler pad while armed.
  *
@@ -52,7 +50,6 @@
         geofs.animation.values[ARM_VALUE] = state.armed ? 1 : 0;
     }
 
-    /** Arms the spoilers. Works in the air only, with the airbrakes retracted. */
     function arm() {
         const ac = aircraft();
         const ab = airbrakes();
@@ -69,7 +66,6 @@
         setArmed(true);
     }
 
-    /** Deploys the airbrakes once, then clears the arming. */
     function deployAndDisarm() {
         setArmed(false);
         if (controls.setters && controls.setters.setAirbrakes) {
@@ -77,7 +73,6 @@
         }
     }
 
-    /** 100 ms watch: arming follows the aircraft, the airbrakes and the ground. */
     function watch() {
         const ac = aircraft();
         const ab = airbrakes();
@@ -102,7 +97,6 @@
         if (ac.groundContact) deployAndDisarm();
     }
 
-    /** Appends the green "SPLR ARM" overlay to the definition, once. */
     function addIndicator() {
         if (typeof instruments === "undefined" || !instruments.definitions) return false;
         const definition = instruments.definitions.spoilers;
@@ -125,7 +119,6 @@
         return true;
     }
 
-    /** True when the pad on screen was built with the label. */
     function padHasLabel() {
         if (typeof instruments === "undefined" || !instruments.list) return false;
         const pad = instruments.list.spoilers;
@@ -152,7 +145,6 @@
         instruments.init(ac.setup.instruments);
     }
 
-    /** Gives the listed aircraft the stock spoiler pad, once. */
     function ensurePad() {
         const ac = aircraft();
         if (!ac || !ac.setup || !ac.setup.instruments) return;
@@ -166,15 +158,13 @@
         instruments.init(ac.setup.instruments);
     }
 
-    /** 500 ms scan: label on the pad, pad on the aircraft. */
     function poll() {
         ensureIndicator();
         ensurePad();
     }
 
     function start() {
-        ensureIndicator();
-        ensurePad();
+        poll();
         if (!state.watchTimer) state.watchTimer = setInterval(watch, 100);
         if (!state.padTimer) state.padTimer = setInterval(poll, 500);
     }

@@ -68,10 +68,7 @@
             return this;
         }
 
-        /**
-         * Calibrates the current raw position to be the new 0 baseline.
-         * @param {number} [rawValue=this.raw_target] - Raw value to calibrate against (defaults to current target input).
-         */
+        // Makes rawValue the new zero baseline.
         calibrate(rawValue = this.raw_target) {
             this.calibrationValue = rawValue * this.sensitivity;
             this.raw_current = rawValue;
@@ -81,10 +78,6 @@
             return this;
         }
 
-        /**
-         * Resets everything back to initial values.
-         * @param {number} [initial=this.initial] - Optional starting value to reset to.
-         */
         reset(initial = this.initial) {
             this.calibrationValue = this.initialCalibrationValue;
             this.setCurrent(initial);
@@ -106,7 +99,6 @@
             const dist = Math.abs(diff);
 
             if (dist <= this.radius) {
-                // Keep raw_current in sync even when within deadzone
                 this.raw_current = (this.current + this.calibrationValue) / (this.sensitivity || 1);
                 return this.current;
             }
@@ -119,15 +111,14 @@
             this.current += pull * t;
             this.current = this._clamp(this.current);
 
-            // Update raw_current to match the smoothed current value
             this.raw_current = (this.current + this.calibrationValue) / (this.sensitivity || 1);
 
             return this.current;
         }
 
-        get = () => {
+        get() {
             if (!this.enabled) return this.defaultValue;
             return this.current + this.defaultValue;
-        };
+        }
     };
 })();

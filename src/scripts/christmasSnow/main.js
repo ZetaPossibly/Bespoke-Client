@@ -1,27 +1,9 @@
-/**
- * Christmas Snow ❄
- * ----------------
- * Festive snowfall rendered inside the background layer of each allowed UI
- * panel. Every panel gets its own snow canvas as the first child with
- * `z-index:-1` inside an isolated stacking context, so the snow paints above
- * the panel's background but below all of its text and controls. Every
- * canvas has `pointer-events:none`, so controls stay clickable.
- *
- * Snow is drawn in the Bespoke menu, GeoFS preferences, left panel, bottom
- * bar, lists, map viewport and user dialog. It never falls over the top bar
- * or the chat menu: those panels are excluded and cut out of every snow
- * layer. An optional "hide from nav" checkbox also keeps snow out of the
- * map / navigation panel.
- *
- * The module and its BUIM section exist in December only. Outside December
- * nothing is created; if the page stays open across the month change, the
- * canvases and the section are removed.
- *
- * Settings live in the BUIM section "🎅 Ho Ho Ho!" and are stored under
- * localStorage keys `christmasSnow:<key>`.
- *
- * Public API: window.ChristmasSnow.{getConfig,setConfig,start,stop,canvas}
- */
+// Festive snowfall inside the allowed GeoFS UI panels, December only. Each
+// panel gets a canvas at z-index -1 in an isolated stacking context so snow
+// paints above the panel background but below its controls. Excluded panels
+// (top bar, chat) are cut out of every layer.
+// Settings live in the "🎅 Ho Ho Ho!" BUIM section under `christmasSnow:<key>`.
+// Public API: window.ChristmasSnow.{getConfig,setConfig,start,stop,canvas}
 (() => {
     "use strict";
     if (window.__christmasSnowLoaded) return;
@@ -33,8 +15,8 @@
     const DECEMBER = 11; // Date#getMonth() is zero-based
     const RGB = { r: 0xe8, g: 0xec, b: 0xf1 }; // fixed silver #e8ecf1
 
-    // Kept internal: presets set these, but no numeric setting is shown.
-    // Defaults match the "Light Flurry" preset below.
+    // No numeric settings are shown in the UI; presets set these.
+    // Defaults match the "Light Flurry" preset.
     const NUMERIC = {
         particleAmount: { def: 120, min: 0, max: 2000 },
         strength: { def: 70, min: 0, max: 200 },
@@ -72,10 +54,8 @@
         },
     };
 
-    // UI panels which get snow inside their own background layer.
-    // .geofs-ui-top (top bar) and chat panels are deliberately absent.
-    // .geofs-ui-bottom is the bottom bar BUIM waits for
-    // (helpers/buim/main.js waitForEl(".geofs-ui-bottom")).
+    // .geofs-ui-top and the chat panels are deliberately absent. BUIM waits
+    // for .geofs-ui-bottom before adding its button.
     const UI_SELECTORS = [
         "#buim-menu",
         ".geofs-preferences",
@@ -87,8 +67,7 @@
         ".geofs-user-dialog",
     ];
 
-    // Areas where snow must never appear, even if an allowed panel overlaps
-    // them. The top bar and the chat menu are always excluded.
+    // Areas where snow must never appear, even when an allowed panel overlaps.
     const EXCLUDE_SELECTORS = [
         ".geofs-ui-top",
         ".geofs-chat-messages",
@@ -96,19 +75,11 @@
         ".geofs-chat-form",
     ];
 
-    // Map / navigation panel areas, excluded when "hide from nav" is enabled.
-    const NAV_SELECTORS = [
-        ".geofs-map-list",
-        ".geofs-map-viewport",
-        ".geofs-map-popup",
-    ];
-
-    // ─── Safe localStorage (same keys BUIM uses) ────────────────────────────────
     function lsGet(key) {
-        try { return localStorage.getItem(PREFIX + key); } catch (e) { return null; }
+        return localStorage.getItem(PREFIX + key);
     }
     function lsSet(key, value) {
-        try { localStorage.setItem(PREFIX + key, String(value)); } catch (e) { /* storage unavailable */ }
+        localStorage.setItem(PREFIX + key, String(value));
     }
     function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
@@ -120,13 +91,11 @@
         }
         const shape = lsGet("shape");
         cfg.shape = Object.values(SHAPES).includes(shape) ? shape : "mixed";
-        cfg.hideInNav = lsGet("hideInNav") === "true";
         return cfg;
     }
 
-    // ─── State ──────────────────────────────────────────────────────────────────
     let cfg = readConfig();
-    const layers = new Map(); // panel element -> snow layer
+    const layers = new Map();
     let sprites = null;
     let lastDraw = 0, cleared = true, booted = false;
     let rafId = 0, buimPoll = 0, rectTimer = 0, resizeTimer = 0;
@@ -137,7 +106,6 @@
     function isActive() { return cfg.Enabled && isDecember(); }
     function rgba(a) { return `rgba(${RGB.r},${RGB.g},${RGB.b},${clamp(a, 0, 1)})`; }
 
-    // ─── Flake sprites (soft blur + star), fixed silver tint ───────────────────
     function makeSoftSprite() {
         const c = document.createElement("canvas"); c.width = c.height = 64;
         const g = c.getContext("2d");
@@ -175,7 +143,6 @@
         if (!sprites) sprites = { soft: makeSoftSprite(), star: makeStarSprite() };
     }
 
-    // ─── Particles ──────────────────────────────────────────────────────────────
     function makeFlake(layer, randomY) {
         const lo = Math.min(cfg.minSize, cfg.maxSize);
         const hi = Math.max(cfg.minSize, cfg.maxSize);
@@ -208,7 +175,6 @@
         }
     }
 
-    // ─── Snow layers inside UI panels ───────────────────────────────────────────
     function injectStyles() {
         if (document.getElementById("christmas-snow-styles")) return;
         const style = document.createElement("style");
@@ -220,10 +186,6 @@
             }
         `;
         document.head.appendChild(style);
-    }
-
-    function setHostStyle(el, prop, value) {
-        el.style.setProperty(prop, value);
     }
 
     function createLayer(el) {
@@ -245,8 +207,8 @@
         const cs = getComputedStyle(el);
         layer.savedPosition = el.style.position;
         layer.savedIsolation = el.style.isolation;
-        if (cs.position === "static") setHostStyle(el, "position", "relative");
-        setHostStyle(el, "isolation", "isolate");
+        if (cs.position === "static") el.style.setProperty("position", "relative");
+        el.style.setProperty("isolation", "isolate");
 
         el.insertBefore(layer.canvas, el.firstChild);
         layers.set(el, layer);
@@ -285,14 +247,14 @@
         const layer = layers.get(el);
         if (!layer) return;
         layers.delete(el);
-        if (layer.canvas && layer.canvas.parentNode) layer.canvas.parentNode.removeChild(layer.canvas);
-        if (layer.el && layer.el.isConnected) {
+        layer.canvas.remove();
+        if (layer.el.isConnected) {
             if (layer.savedPosition) layer.el.style.position = layer.savedPosition;
             else layer.el.style.removeProperty("position");
             if (layer.savedIsolation) layer.el.style.isolation = layer.savedIsolation;
             else layer.el.style.removeProperty("isolation");
         }
-        if (layer.ctx) layer.ctx.clearRect(0, 0, layer.w, layer.h);
+        layer.ctx.clearRect(0, 0, layer.w, layer.h);
     }
 
     function clearAllLayers() {
@@ -302,7 +264,6 @@
     }
 
     function isVisibleElement(el) {
-        if (!el || !el.isConnected) return false;
         const cs = getComputedStyle(el);
         if (cs.display === "none" || cs.visibility === "hidden") return false;
         const r = el.getBoundingClientRect();
@@ -311,17 +272,13 @@
         return true;
     }
 
+    const EXCLUDE_SELECTOR = EXCLUDE_SELECTORS.join(",");
+
     function isExcludedElement(el) {
-        const exclude = cfg.hideInNav
-            ? EXCLUDE_SELECTORS.concat(NAV_SELECTORS)
-            : EXCLUDE_SELECTORS;
-        const selector = exclude.join(",");
-        if (!selector) return false;
-        return !!el.closest(selector);
+        return !!el.closest(EXCLUDE_SELECTOR);
     }
 
     function collectPanelElements() {
-        if (!document.body) return [];
         const found = [];
         const seen = new Set();
         for (const sel of UI_SELECTORS) {
@@ -341,11 +298,8 @@
     }
 
     function collectExcludeRects() {
-        const selectors = cfg.hideInNav
-            ? EXCLUDE_SELECTORS.concat(NAV_SELECTORS)
-            : EXCLUDE_SELECTORS;
         const rects = [];
-        for (const sel of selectors) {
+        for (const sel of EXCLUDE_SELECTORS) {
             document.querySelectorAll(sel).forEach((el) => {
                 const cs = getComputedStyle(el);
                 if (cs.display === "none" || cs.visibility === "hidden") return;
@@ -386,20 +340,15 @@
         resizeTimer = setTimeout(syncLayers, 120);
     }
 
-    // ─── Render loop ────────────────────────────────────────────────────────────
     function drawLayer(layer, t, dt, excludeRects) {
         const ctx = layer.ctx;
-        if (!ctx) return;
-        const w = layer.w;
-        const h = layer.h;
-        if (w <= 0 || h <= 0) return;
-
+        const { w, h } = layer;
         ctx.clearRect(0, 0, w, h);
 
         const strengthMul = cfg.strength / 100;
         const speedMul = 0.6 + 0.4 * strengthMul;
-        let windEff = cfg.wind;
-        windEff += (Math.sin(t * 0.5) * 0.6 + Math.sin(t * 0.17 + 1.3) * 0.4) *
+        const windEff = cfg.wind +
+            (Math.sin(t * 0.5) * 0.6 + Math.sin(t * 0.17 + 1.3) * 0.4) *
             (Math.abs(cfg.wind) * 1.1 + 35);
 
         for (const f of layer.flakes) {
@@ -409,14 +358,14 @@
             f.y += vy * dt;
             if (f.x < -12) f.x = w + 12;
             else if (f.x > w + 12) f.x = -12;
-            if (f.y - f.r > h) { // left the panel -> respawn at top
+            if (f.y - f.r > h) {
                 f.y = -f.r - 2;
                 f.x = Math.random() * Math.max(1, w);
             }
 
             const rx = f.x + Math.sin(t * f.swayFreq + f.phase) * cfg.sway;
             let alpha = f.alpha * (cfg.opacity / 100) * strengthMul;
-            alpha *= 0.7 + 0.3 * Math.sin(t * f.twinkleFreq + f.phase); // twinkle
+            alpha *= 0.7 + 0.3 * Math.sin(t * f.twinkleFreq + f.phase);
             alpha = clamp(alpha, 0, 1);
             if (alpha <= 0.01) continue;
 
@@ -425,15 +374,10 @@
                 shape = f.shapeSeed < 0.7 ? "round" : (f.shapeSeed < 0.85 ? "soft" : "star");
             }
 
-            if (shape === "soft") {
+            if (shape === "soft" || shape === "star") {
                 const s = f.r * 6;
                 ctx.globalAlpha = alpha;
-                ctx.drawImage(sprites.soft, rx - s / 2, f.y - s / 2, s, s);
-                ctx.globalAlpha = 1;
-            } else if (shape === "star") {
-                const s = f.r * 6;
-                ctx.globalAlpha = alpha;
-                ctx.drawImage(sprites.star, rx - s / 2, f.y - s / 2, s, s);
+                ctx.drawImage(sprites[shape], rx - s / 2, f.y - s / 2, s, s);
                 ctx.globalAlpha = 1;
             } else {
                 ctx.fillStyle = rgba(alpha);
@@ -443,7 +387,7 @@
             }
         }
 
-        // Cut the snow out of the top bar, chat menu and (optionally) nav.
+        // Cut excluded panels out of the snow layer.
         if (excludeRects.length) {
             const cRect = layer.canvas.getBoundingClientRect();
             let erased = false;
@@ -485,7 +429,6 @@
         }
     }
 
-    // ─── Settings application / presets / public API ────────────────────────────
     function applySettings() {
         cfg = readConfig();
         syncLayers();
@@ -504,7 +447,6 @@
         "Enabled",
         ...Object.keys(NUMERIC),
         "shape",
-        "hideInNav",
     ]);
 
     function setConfig(values) {
@@ -515,7 +457,7 @@
                 const cb = sectionEl.querySelector(".buim-enable-checkbox");
                 if (cb) cb.checked = value === true || value === "true";
             } else if (buimSection) {
-                try { buimSection.set(key, String(value)); } catch (e) { /* section gone */ }
+                buimSection.set(key, String(value));
             }
         }
         applySettings();
@@ -533,37 +475,28 @@
         },
     };
 
-    // ─── BUIM integration (native Bespoke Client settings section) ──────────────
     function initBuim() {
         if (buimSection) return true;
         if (typeof window.BUIM !== "function") return false;
-        try {
-            const ui = new window.BUIM(NAME, "christmasSnow");
-            ui.addSubHeading("Its Timeeeeeeeee!");
-            ui.addButton("Sparse / Subtle", () => applyPreset(PRESETS.sparse));
-            ui.addButton("Light Flurry ❄", () => applyPreset(PRESETS.light));
-            ui.addButton("Gentle Snow ❄❄", () => applyPreset(PRESETS.gentle));
-            ui.addButton("Blizzard ❄❄❄", () => applyPreset(PRESETS.blizzard));
-            ui.addDropdown("Flake Shape", "shape", SHAPES, "mixed");
-            ui.addItem("Hide on Nav", "hideInNav", "checkbox", false);
-            buimSection = ui;
+        const ui = new window.BUIM(NAME, "christmasSnow");
+        ui.addSubHeading("Its Timeeeeeeeee!");
+        ui.addButton("Sparse / Subtle", () => applyPreset(PRESETS.sparse));
+        ui.addButton("Light Flurry ❄", () => applyPreset(PRESETS.light));
+        ui.addButton("Gentle Snow ❄❄", () => applyPreset(PRESETS.gentle));
+        ui.addButton("Blizzard ❄❄❄", () => applyPreset(PRESETS.blizzard));
+        ui.addDropdown("Flake Shape", "shape", SHAPES, "mixed");
+        buimSection = ui;
 
-            const sections = document.querySelectorAll("#buim-menu .buim-section");
-            sectionEl = sections[sections.length - 1] || null;
+        const sections = document.querySelectorAll("#buim-menu .buim-section");
+        sectionEl = sections[sections.length - 1] || null;
 
-            unsubs.push(ui.on("toggle", applySettings));
-            unsubs.push(ui.on("shape:change", applySettings));
-            unsubs.push(ui.on("hideInNav:change", applySettings));
+        unsubs.push(ui.on("toggle", applySettings));
+        unsubs.push(ui.on("shape:change", applySettings));
 
-            applySettings();
-            return true;
-        } catch (e) {
-            console.error("[ChristmasSnow] BUIM init failed:", e);
-            return false;
-        }
+        applySettings();
+        return true;
     }
 
-    // ─── Boot / teardown ────────────────────────────────────────────────────────
     function boot() {
         if (booted || !isDecember() || !document.body) return;
         booted = true;
@@ -594,9 +527,7 @@
         window.removeEventListener("resize", onResize);
         window.removeEventListener("orientationchange", onResize);
 
-        while (unsubs.length) {
-            try { unsubs.pop()(); } catch (e) { /* already gone */ }
-        }
+        while (unsubs.length) unsubs.pop()();
         if (sectionEl) { sectionEl.remove(); sectionEl = null; }
         buimSection = null;
 
@@ -609,7 +540,7 @@
         cleared = true;
     }
 
-    // The section must exist in December only, even if the page stays open.
+    // The section exists in December only, even if the page stays open.
     function watchMonth() {
         if (isDecember()) {
             if (!booted) boot();
@@ -622,6 +553,6 @@
     if (document.body) watchMonth();
     else {
         document.addEventListener("DOMContentLoaded", watchMonth, { once: true });
-        setTimeout(watchMonth, 500); // fallback if DOMContentLoaded already fired
+        setTimeout(watchMonth, 500);
     }
 })();

@@ -206,16 +206,14 @@ buim-header {
     height: 100%;
 }
 
-/* get rid of number steppers */
-/* Chrome, Safari, Edge, Opera */
+/* Hide number input steppers */
 input::-webkit-outer-spin-button,
 input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+    -webkit-appearance: none;
+    margin: 0;
 }
 
-/* Firefox */
 input[type=number] {
-  -moz-appearance: textfield;
-  appearance: textfield; /* Standard syntax */
+    -moz-appearance: textfield;
+    appearance: textfield;
 }

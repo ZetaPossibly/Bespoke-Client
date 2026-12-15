@@ -24,15 +24,10 @@
   }
 
   function applyConfig(viz, vizUi) {
-    if (!viz) return;
     viz.configure(getUIConfig(vizUi));
   }
 
-
-   // auto-syncing flight plan waypoints with GeoFS
   function handleAutoSync(viz, vizUi) {
-    if (!viz) return;
-
     if (vizUi.isEnabled && vizUi.getBool("autoSync")) {
       viz.startAutoSync();
     } else {
@@ -46,10 +41,8 @@
       return;
     }
 
-    // Create BUIM Section
     const vizUi = new window.BUIM("Waypoint Visualizer", "wpviz");
 
-    // Display Controls
     vizUi
       .addSubHeading("Display Controls")
       .addItem("Show Waypoint Points", "showPoints", "checkbox", true)
@@ -59,7 +52,6 @@
       .addItem("Label Background", "labelShowBackground", "checkbox", true)
       .addItem("Point Outline Width", "pointOutlineWidth", "number", 1);
 
-    // Path Settings
     vizUi
       .addSubHeading("Path Settings")
       .addDropdown(
@@ -84,7 +76,6 @@
       .addItem("Path Opacity (0-1)", "pathAlpha", "number", 0.8)
       .addItem("Clamp Path to Ground", "pathClampToGround", "checkbox", false);
 
-    // Altitude and Terrain
     vizUi
       .addSubHeading("Altitude & Elevation")
       .addDropdown(
@@ -99,12 +90,10 @@
       )
       .addItem("Terrain Offset (m)", "terrainOffsetMeters", "number", 10)
 
-    // Synchronization Settings
     vizUi
       .addSubHeading("Sync Settings")
       .addItem("Auto Sync Route", "autoSync", "checkbox", true)
 
-    // Actions
     vizUi
       .addSubHeading("Actions")
       .addButton("Zoom to Route", () => {
@@ -119,12 +108,10 @@
     GeoFSWaypointVisualizer.fromGeoFS().then((viz) => {
       window.viz = viz;
 
-      // Apply initial UI values & initial visibility state
       applyConfig(viz, vizUi);
       handleAutoSync(viz, vizUi);
       viz.setVisible(vizUi.isEnabled);
 
-      // Register live-update listeners for settings
       const settingsKeys = [
         "showPoints",
         "showLabels",
@@ -145,10 +132,8 @@
         vizUi.on(`${key}:change`, () => applyConfig(viz, vizUi));
       });
 
-      // Handle Sync settings changes
       vizUi.on("autoSync:change", () => handleAutoSync(viz, vizUi));
 
-      // Main Section Toggle (Enable/Disable Checkbox in Menu Header)
       vizUi.on("toggle", (enabled) => {
         viz.setVisible(enabled);
         if (enabled) {
@@ -158,7 +143,6 @@
         }
       });
 
-      // Handle Section Reset Action
       vizUi.on("reset", () => {
         setTimeout(() => {
           applyConfig(viz, vizUi);
@@ -169,7 +153,6 @@
     });
   }
 
-  // Inject logic script if needed and bootstrap UI
   const bootstrap = async () => {
     if (typeof GeoFSWaypointVisualizer === "undefined" && vizURL && typeof addCode === "function") {
       await addCode(vizURL);

@@ -66,11 +66,11 @@ async function addCode(url, place = "body") {
     try {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const scriptText = await response.text();
-        const scriptEl = document.createElement("script");
-        scriptEl.textContent = scriptText;
+        const script = document.createElement("script");
+        script.textContent = await response.text();
 
-        (place === "head") ? document.head.appendChild(scriptEl) : document.body.appendChild(scriptEl)
+        if (place === "head") document.head.appendChild(script);
+        else document.body.appendChild(script);
     } catch (err) {
         alert("Fetch error:" + url);
     }
@@ -84,8 +84,8 @@ async function loadScripts(scripts) {
     }
 }
 
-const initClient = async function() {
-    if (typeof geofs === 'undefined' || typeof ui === 'undefined' || typeof multiplayer === 'undefined' || typeof geofs.api.map === 'undefined' || typeof geofs.api.viewer === "undefined") {
+async function initClient() {
+    if (typeof geofs === "undefined" || typeof ui === "undefined" || typeof multiplayer === "undefined" || typeof geofs.api.map === "undefined" || typeof geofs.api.viewer === "undefined") {
         setTimeout(initClient, 1000);
         return;
     }

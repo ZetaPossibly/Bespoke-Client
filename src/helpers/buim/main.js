@@ -3,63 +3,47 @@
  * An Eschaton Project. Made by Zeta.
  */
 (async function () {
-    const stylesURL = getUrl("helpers/buim/style.css");
-    const response = await fetch(stylesURL);
-
+    const response = await fetch(getUrl("helpers/buim/style.css"));
     if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
     }
-
     const MENU_STYLES = await response.text();
 
     window.BUIM = (() => {
-        // ─── Store — thin localStorage wrapper ────────────────────────────────────
-
-        /**
-         * Centralised key-value store backed by localStorage.
-         * All keys are namespaced by the section prefix to prevent collisions.
-         */
+        // Keys are prefixed with the section prefix, so sections cannot collide.
         const Store = {
             get(key) {
-                const raw = localStorage.getItem(key);
-                return raw === null ? null : raw;
+                return localStorage.getItem(key);
             },
             set(key, value) {
-                console.log(
-                    "Setting key: " + key + "... to ... " + value.toString(),
-                );
                 localStorage.setItem(key, String(value));
             },
             getOrDefault(key, defaultValue) {
-                const v = this.get(key);
-                if (v === null) {
+                const value = this.get(key);
+                if (value === null) {
                     this.set(key, defaultValue);
                     return String(defaultValue);
                 }
-                return v;
+                return value;
             },
             getBool(key, defaultValue = false) {
                 return this.getOrDefault(key, defaultValue) === "true";
             },
         };
 
-        // ─── MicroEmitter — replaces raw window.dispatchEvent string abuse ──────── mdl-button mdl-js-button geofs-f-standard-ui geofs-mediumScreenOnly
-
         class MicroEmitter {
             #listeners = new Map();
 
             on(event, fn) {
-                if (!this.#listeners.has(event)) this.#listeners.set(event, []);
-                this.#listeners.get(event).push(fn);
-                return () => this.off(event, fn); // returns an unsubscribe fn
+                const list = this.#listeners.get(event) ?? [];
+                list.push(fn);
+                this.#listeners.set(event, list);
+                return () => this.off(event, fn);
             }
 
             off(event, fn) {
-                const list = this.#listeners.get(event) ?? [];
-                this.#listeners.set(
-                    event,
-                    list.filter((f) => f !== fn),
-                );
+                const list = this.#listeners.get(event);
+                if (list) this.#listeners.set(event, list.filter((f) => f !== fn));
             }
 
             emit(event, data) {
@@ -67,15 +51,11 @@
             }
         }
 
-        // ─── Module-level private state ───────────────────────────────────────────
-
-        let _menuEl = null; // The floating menu <div>
+        let _menuEl = null;
         let _isOpen = true;
         let _isBootstrapped = false;
 
         const _emitter = new MicroEmitter();
-
-        // ─── DOM helpers ──────────────────────────────────────────────────────────
 
         function toCamel(str) {
             return str.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -112,10 +92,6 @@
             document.head.appendChild(style);
         }
 
-        /**
-         * Waits for a CSS selector to appear in the DOM.
-         * Uses MutationObserver correctly — always disconnects.
-         */
         function waitForEl(selector) {
             return new Promise((resolve) => {
                 const existing = document.querySelector(selector);
@@ -130,8 +106,6 @@
                 obs.observe(document.body, { childList: true, subtree: true });
             });
         }
-
-        // ─── Menu bootstrap ───────────────────────────────────────────────────────
 
         function bootstrapMenu() {
             if (_isBootstrapped) return;
@@ -163,7 +137,7 @@
             _menuEl.appendChild(header);
             document.body.appendChild(_menuEl);
 
-            // Trigger button — waits for the geofs bottom bar
+            // Waits for geofs to build the bottom bar
             waitForEl(".geofs-ui-bottom").then((bottomBar) => {
                 const btn = el("div", {
                     id: "buim-open-btn",
@@ -173,16 +147,12 @@
                 btn.addEventListener("click", toggleMenu);
                 bottomBar.appendChild(btn);
 
-                const container = document.querySelector(".geofs-ui-bottom");
-
-                if (container) {
-                    container.addEventListener("click", (e) => {
-                        const closest_div = e.target.closest("div");
-                        if (closest_div.id == "buim-open-btn") {
-                            ui.collapseLeft();
-                        }
-                    });
-                }
+                bottomBar.addEventListener("click", (e) => {
+                    const div = e.target.closest("div");
+                    if (div && div.id === "buim-open-btn") {
+                        ui.collapseLeft();
+                    }
+                });
             });
         }
 
@@ -195,16 +165,12 @@
         }
 
         ui.expandLeft = function () {
-            ($("body").addClass("geofs-expand-left"), geofs.handleResize());
+            $("body").addClass("geofs-expand-left");
+            geofs.handleResize();
             toggleMenu(false);
         };
 
-        // ─── Keyboard shortcut helpers ────────────────────────────────────────────
-
-        /**
-         * Formats a stored shortcut string like "KeyA&,false&,true&,false&,false"
-         * into a human-readable label like "Shift+KeyA".
-         */
+        // Shortcuts are stored as "code&,ctrl&,shift&,alt&,meta".
         function formatShortcut(stored) {
             const parts = stored.split("&,");
             if (parts.length === 1) return parts[0]; // legacy plain-key format
@@ -244,19 +210,13 @@
             );
         }
 
-        // ─── Section class — one instance per BUIM(name, prefix) call ─────────────
-
         class Section {
             #prefix;
             #name;
-            #defaults = []; // [{ key, defaultValue }]
+            #defaults = [];
             #bodyEl = null;
             #enableCheckbox = null;
 
-            /**
-             * @param {string} name    - Display name shown in the menu header.
-             * @param {string} prefix  - Unique prefix for all localStorage keys in this section.
-             */
             constructor(name, prefix) {
                 if (!prefix || !name)
                     throw new Error("BUIM: name and prefix are required.");
@@ -269,8 +229,6 @@
                 // Ensure the enabled flag has a default
                 Store.getOrDefault(this.#key("Enabled"), "true");
             }
-
-            // ── Private helpers ──────────────────────────────────────────────────
 
             #key(lsName) {
                 return this.#prefix + ":" + lsName;
@@ -318,7 +276,6 @@
 
                 this.#bodyEl = el("div", { className: "buim-section-body" });
 
-                // Add reset button at the bottom of every section
                 const resetBtn = el("button", {
                     className: "buim-btn buim-btn-reset",
                     textContent: "RESET & REFRESH",
@@ -342,7 +299,7 @@
                 _menuEl.appendChild(section);
             }
 
-            /** Inserts a child before the reset button (always last). */
+            // The reset button always stays last.
             #appendToBody(node) {
                 const resetBtn = this.#bodyEl.querySelector(".buim-btn-reset");
                 this.#bodyEl.insertBefore(node, resetBtn);
@@ -374,31 +331,15 @@
                 window.location.reload();
             }
 
-            // ── Public API ───────────────────────────────────────────────────────
-
-            /**
-             * Listen to section-level events.
-             * Built-in events: "toggle" (enabled checkbox changed), "reset".
-             * You can also emit your own via section.emit().
-             * @returns {function} Unsubscribe function.
-             */
+            // Built-in events: "toggle" (enabled checkbox changed) and "reset".
             on(event, fn) {
                 return _emitter.on(`${this.#prefix}:${event}`, fn);
             }
 
             emit(event, data) {
-                console.log("Emitting on: " + `${this.#prefix}:${event}`);
                 _emitter.emit(`${this.#prefix}:${event}`, data);
             }
 
-            /**
-             * Adds a text/number/checkbox input row.
-             * @param {string} description  - Short label shown next to the input.
-             * @param {string} lsName       - camelCase key (auto-prefixed). Also used as element id.
-             * @param {"text"|"number"|"checkbox"} type
-             * @param {string|number|boolean} defaultValue
-             * @returns {Section} this (chainable)
-             */
             addItem(description, lsName, type = "text", defaultValue = "") {
                 const key = this.#key(lsName);
                 const stored = Store.getOrDefault(key, defaultValue);
@@ -407,7 +348,6 @@
                     key,
                     defaultValue: String(defaultValue),
                 });
-
 
                 const input = el("input", {
                     id: key,
@@ -447,14 +387,6 @@
                 return this;
             }
 
-            /**
-             * Adds a <select> dropdown row.
-             * @param {string} description  - Short label.
-             * @param {string} lsName       - camelCase key (auto-prefixed).
-             * @param {Record<string,string>} options  - { "Visible Label": "storedValue", … }
-             * @param {string} [defaultValue]
-             * @returns {Section} this (chainable)
-             */
             addDropdown(description, lsName, options, defaultValue) {
                 const key = this.#key(lsName);
                 const firstVal = Object.values(options)[0] ?? "";
@@ -492,12 +424,6 @@
                 return this;
             }
 
-            /**
-             * Adds a plain button.
-             * @param {string}   label  - Button text.
-             * @param {function} onClick
-             * @returns {Section} this (chainable)
-             */
             addButton(label, onClick) {
                 const btn = el("button", {
                     className: "buim-btn",
@@ -509,11 +435,6 @@
                 return this;
             }
 
-            /**
-             * Adds a visual sub-heading inside the section body.
-             * @param {string}    text
-             * @returns {Section} this (chainable)
-             */
             addSubHeading(text) {
                 const subheading = el(`label`, {
                     textContent: text,
@@ -524,16 +445,6 @@
                 return this;
             }
 
-            /**
-             * Adds a keyboard-shortcut binding row.
-             *
-             * @param {string}   description
-             * @param {string}   lsName        - camelCase key (auto-prefixed).
-             * @param {string}   defaultValue  - e.g. "KeyG&,false&,false&,false&,false" or plain "KeyG"
-             * @param {function} onKeyDown     - called when the shortcut is pressed.
-             * @param {function} [onKeyUp]     - optional; called when the key is released.
-             * @returns {Section} this (chainable)
-             */
             addShortcut(description, lsName, defaultValue, onKeyDown, onKeyUp) {
                 const key = this.#key(lsName);
                 const stored = Store.getOrDefault(key, defaultValue);
@@ -558,7 +469,6 @@
                         Store.set(key, encoded);
                         btn.textContent = formatShortcut(encoded);
                         btn.classList.remove("listening");
-                        document.removeEventListener("keyup", capture, true);
                     };
                     document.addEventListener("keyup", capture, {
                         capture: true,
@@ -566,7 +476,6 @@
                     });
                 });
 
-                // Global key listener for this shortcut
                 document.addEventListener("keydown", (e) => {
                     const target = e.target;
                     const isTyping =
@@ -574,17 +483,12 @@
                         target.tagName === "TEXTAREA" ||
                         target.tagName === "SELECT" ||
                         target.isContentEditable;
-
-                    if (isTyping) return;
-                    if (
-                        shortcutMatches(e, Store.get(key) ?? defaultValue) &&
-                        this.isEnabled
-                    ) {                    
-                        if (e.repeat) return
-                        onKeyDown(e);
-                        e.preventDefault()
-                        e.stopPropagation()
-                    }
+                    if (isTyping || !this.isEnabled) return;
+                    if (!shortcutMatches(e, Store.get(key) ?? defaultValue)) return;
+                    if (e.repeat) return;
+                    onKeyDown(e);
+                    e.preventDefault();
+                    e.stopPropagation();
                 });
                 if (onKeyUp) {
                     document.addEventListener("keyup", (e) => {
@@ -603,19 +507,15 @@
                 return this;
             }
 
-            // ── Convenience getters ──────────────────────────────────────────────
-
-            /** Returns the raw stored string for lsName. */
             get(lsName) {
                 return Store.get(this.#key(lsName));
             }
 
-            /** Returns a boolean for a checkbox-backed setting. */
             getBool(lsName) {
                 return Store.getBool(this.#key(lsName));
             }
 
-            /** Programmatically update a stored value and sync the input element. */
+            // Also syncs the input element, if one exists for this key.
             set(lsName, value) {
                 const key = this.#key(lsName);
                 Store.set(key, value);
@@ -626,39 +526,24 @@
                 else elem.value = value;
             }
 
-            /** Whether this section is enabled (the top-level checkbox). */
             get isEnabled() {
                 return Store.getBool(this.#key("Enabled"), true);
             }
         }
 
-        // ─── Module-level events exposed for orchestration ────────────────────────
-
-        const publicApi = Section; // The class IS the public API
-
-        /**
-         * Subscribe to global menu open/close events.
-         * Usage: BUIM.on("menu:open", () => { ... })
-         */
-        publicApi.on = (event, fn) => _emitter.on(event, fn);
-        publicApi.emit = (event, data) => _emitter.emit(event, data);
-
-        /** Programmatically open or close the menu. */
-        publicApi.toggle = () => {
+        // The class IS the public API; attach menu-level helpers to it.
+        Section.on = (event, fn) => _emitter.on(event, fn);
+        Section.emit = (event, data) => _emitter.emit(event, data);
+        Section.toggle = () => {
             if (_isBootstrapped) toggleMenu();
         };
 
-        // Signal that BUIM is ready (mirrors the original window.fireBasicEvent pattern
-        // without depending on an external function that may not exist).
-        const readyEvent = new CustomEvent("BUIMLoaded", { bubbles: true });
         document.addEventListener(
             "DOMContentLoaded",
-            () => {
-                document.dispatchEvent(readyEvent);
-            },
+            () => document.dispatchEvent(new CustomEvent("BUIMLoaded", { bubbles: true })),
             { once: true },
         );
 
-        return publicApi;
+        return Section;
     })();
 })();

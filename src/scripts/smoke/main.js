@@ -1,23 +1,10 @@
 /**
- * Smoke
- * -----
- * Aircraft-relative smoke emitters using GeoFS's native particle system.
- *
- * Each of the 4 slots owns one `geofs.fx.ParticleEmitter`. Every frame, before
- * `geofs.fx.update` runs, the slot offset [right, forward, up] is rotated into
- * an ENU offset with the aircraft's world frame and written to the emitter's
- * anchor. This keeps the smoke attached to the aircraft through resets and
- * aircraft changes without re-hooking anything.
- *
- * Custom colours are applied with two wrappers:
- *   - `geofs.fx.Particle.prototype.create` colours tagged particles after the
- *     original create builds the billboard.
- *   - `geofs.fx.setParticlesColor` skips tagged particles so the day/night
- *     cloud colour pass does not overwrite our colours.
- * Both wrappers, plus the `geofs.fx.update` pre-hook, are restored when the
- * BUIM section is disabled, together with emitter and particle cleanup.
- *
- * Settings live in the BUIM section "Smoke" under `smoke:*` localStorage keys.
+ * Aircraft-relative smoke emitters built on GeoFS's native particle system.
+ * Each slot finds the aircraft world frame every frame before geofs.fx.update,
+ * so smoke stays attached across resets and aircraft changes.
+ * Colours are applied after particle creation, and setParticlesColor skips
+ * tagged particles so the day/night tint does not overwrite them. Both
+ * wrappers and the update hook are restored on disable.
  */
 (function () {
     "use strict";
@@ -31,8 +18,7 @@
     const UNBOUND = "Unbound";
     const HEX_RE = /^#?([0-9a-fA-F]{6})$/;
 
-    // Defaults follow the game's contrail emitter (rate/life/scale/opacity)
-    // and the plan's safe near/far culling values.
+    // Matches the game's contrail emitter (rate/life/scale/opacity).
     const DEFAULTS = {
         texture: "whitesmoke",
         rate: 0.01,
@@ -46,26 +32,13 @@
         far: 20000,
     };
 
-    const SHARED_KEYS = [
-        "texture",
-        "rate",
-        "life",
-        "startScale",
-        "endScale",
-        "startOpacity",
-        "endOpacity",
-        "easing",
-        "near",
-        "far",
-    ];
+    const SHARED_KEYS = Object.keys(DEFAULTS);
 
     let section = null;
     let slots = [];
     let easingNames = [];
     let originals = null;
     let wrapped = false;
-
-    // ─── Small helpers ──────────────────────────────────────────────────────────
 
     function num(raw, fallback) {
         const value = parseFloat(raw);
@@ -76,38 +49,17 @@
         return Math.max(min, Math.min(max, value));
     }
 
-    function isTypingTarget(target) {
-        if (!target) return false;
-        const tag = target.tagName;
-        return (
-            tag === "INPUT" ||
-            tag === "TEXTAREA" ||
-            tag === "SELECT" ||
-            target.isContentEditable === true
-        );
-    }
-
     function normalizeHex(raw) {
-        const match = HEX_RE.exec(String(raw == null ? "" : raw).trim());
+        const match = HEX_RE.exec(String(raw ?? "").trim());
         return match ? "#" + match[1].toLowerCase() : null;
     }
 
     function makeColor(hex) {
-        try {
-            const color = window.Cesium.Color.fromCssColorString(hex);
-            if (color) return color;
-        } catch (err) {
-            /* fall through to white */
-        }
-        return new window.Cesium.Color(1, 1, 1, 1);
+        return (
+            window.Cesium.Color.fromCssColorString(hex) ||
+            new window.Cesium.Color(1, 1, 1, 1)
+        );
     }
-
-    function cloneColor(color) {
-        if (!color) return null;
-        return typeof color.clone === "function" ? color.clone() : color;
-    }
-
-    // ─── Readiness gate ─────────────────────────────────────────────────────────
 
     function isReady() {
         return (
@@ -137,8 +89,6 @@
             init();
         }, 100);
     }
-
-    // ─── Settings ───────────────────────────────────────────────────────────────
 
     function readValidHex(slotNumber) {
         const key = `slot${slotNumber}Color`;
@@ -242,8 +192,6 @@
         }
     }
 
-    // ─── Aircraft-relative anchor ───────────────────────────────────────────────
-
     function currentFrame() {
         const ac = geofs && geofs.aircraft && geofs.aircraft.instance;
         if (!ac || !ac.object3d || typeof ac.object3d.getWorldFrame !== "function") {
@@ -299,16 +247,12 @@
         }
     }
 
-    // ─── Emitters and particles ─────────────────────────────────────────────────
-
     function createEmitter(i) {
         const slot = slots[i];
         const options = buildEmitterOptions(i);
         options.anchor = {
             worldPosition: computeEnuOffset(slot, currentFrame()),
         };
-        // `off: true` is in buildEmitterOptions; the constructor sets the
-        // initial location from the anchor and geofs.aircraft.instance.
         return new geofs.fx.ParticleEmitter(options);
     }
 
@@ -360,7 +304,7 @@
     function applyColorToParticle(particle, color) {
         if (!particle || !color) return;
         try {
-            const copy = cloneColor(color);
+            const copy = typeof color.clone === "function" ? color.clone() : color;
             if (typeof particle.setColor === "function") particle.setColor(copy);
             else if (particle._APIElement && typeof particle._APIElement.setColor === "function") {
                 particle._APIElement.setColor(copy);
@@ -409,13 +353,11 @@
         applySlotOn(i, next);
     }
 
-    // ─── Game wrappers ──────────────────────────────────────────────────────────
-
     function installWrappers() {
         if (wrapped) return;
         wrapped = true;
 
-        // Pre-hook: refresh anchors before emitters spawn new particles.
+        // Refresh anchors before emitters spawn new particles.
         geofs.fx.update = function bespokeSmokeFxUpdate() {
             updateAnchors();
             return originals.fxUpdate.apply(this, arguments);
@@ -454,8 +396,6 @@
         geofs.fx.setParticlesColor = originals.setParticlesColor;
     }
 
-    // ─── Section lifecycle ──────────────────────────────────────────────────────
-
     function setup() {
         if (!section || !section.isEnabled) return;
         installWrappers();
@@ -483,11 +423,8 @@
         restoreWrappers();
     }
 
-    // ─── Keybinds ───────────────────────────────────────────────────────────────
-
-    function onSlotKey(i, e) {
+    function onSlotKey(i) {
         if (!section || !section.isEnabled) return;
-        if (e && isTypingTarget(e.target)) return;
         toggleSlot(i);
     }
 
@@ -497,8 +434,6 @@
         const button = document.getElementById(`${PREFIX}:${lsName}`);
         if (button) button.textContent = UNBOUND;
     }
-
-    // ─── UI ─────────────────────────────────────────────────────────────────────
 
     function buildMenu() {
         section.addSubHeading("Shared Smoke Settings");
@@ -534,7 +469,7 @@
                 `Slot ${slotNumber} Keybind`,
                 `slot${slotNumber}Key`,
                 UNBOUND,
-                (e) => onSlotKey(i, e),
+                () => onSlotKey(i),
             );
             section.addButton(`Clear Slot ${slotNumber} Keybind`, () => clearSlotKey(slotNumber));
             section.addItem(
@@ -603,8 +538,6 @@
             }
         }
     }
-
-    // ─── Init ───────────────────────────────────────────────────────────────────
 
     function init() {
         const easingMap = geofs.utils && geofs.utils.easingFunctions;

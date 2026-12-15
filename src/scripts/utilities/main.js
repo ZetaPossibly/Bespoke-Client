@@ -1,19 +1,10 @@
 /**
- * Utilities
- * ---------
- * One BUIM section for small, unrelated quality-of-life tools.
- *
- * This file only manages the section and loads the utilities. Each utility
- * lives in its own file in this folder and registers itself:
- *
  *   window.BespokeUtilities.register({
- *       id:   "myUtility",           // unique id
- *       name: "My Utility",          // sub-heading text in the menu
- *       init(section) { ... },       // add rows, subscribe with section.on(...)
+ *       id:   "myUtility", // unique id
+ *       name: "My Utility", // sub-heading text in the menu
+ *       init(section) { ... }, // add rows, subscribe with section.on(...)
  *       setEnabled(enabled) { ... }, // optional, called when the section toggles
  *   });
- *
- * To add a utility: create the file, then add one line to UTILITY_SCRIPTS.
  * Settings are stored as "utilities:<key>" in localStorage (BUIM does this).
  */
 (function () {
@@ -53,14 +44,6 @@
         section: null,
     };
 
-    async function loadUtilities() {
-        try {
-            await loadScripts(UTILITY_SCRIPTS);
-        } catch (err) {
-            console.error("[Utilities] Could not load a utility file:", err);
-        }
-    }
-
     function callUtility(utility, method, arg) {
         if (typeof utility[method] !== "function") return;
         try {
@@ -94,7 +77,7 @@
     }
 
     (async () => {
-        await loadUtilities();
+        await loadScripts(UTILITY_SCRIPTS);
         buildUi();
     })();
 })();
