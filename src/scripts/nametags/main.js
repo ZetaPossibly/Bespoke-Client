@@ -34,7 +34,7 @@
     }
 
     // Rate of change of the 3D distance to the target, in knots.
-    // Positive means closing (moving towards the target), negative means moving away.
+    // Positive means they are moving away, negative means they are moving towards.
     function formatRelativeSpeed(o) {
         const me = geofs.aircraft.instance;
         const targetLla = o.referencePoint && o.referencePoint.lla;
@@ -45,7 +45,6 @@
         const myVel = me.rigidBody.getLinearVelocity();
         if (!ve || !myVel) return "";
 
-        // Same flat-earth local frame as the game's lla math (x east, y north, z up).
         const R = 6371000;
         const DEG = Math.PI / 180;
         const mPerDeg = R * DEG;
@@ -57,7 +56,7 @@
         const dist = Math.hypot(dNorth, dEast, dUp);
         if (dist < 1e-3) return "";
 
-        // Target velocity arrives as [lat deg/ms, lon deg/ms, altitude m/ms].
+        // Target velocity [lat deg/ms, lon deg/ms, altitude m/ms].
         const tgtEast = ve[1] * 1000 * mPerDeg * Math.cos(targetLla[0] * DEG);
         const tgtNorth = ve[0] * 1000 * mPerDeg;
         const tgtUp = ve[2] * 1000;
@@ -67,7 +66,7 @@
         const relUp = myVel[2] - tgtUp;
 
         const closingMs = (relNorth * dNorth + relEast * dEast + relUp * dUp) / dist;
-        const knots = Math.round(closingMs * 1.94384449);
+        const knots = Math.round(closingMs * 1.94384449) * -1; 
         return (knots > 0 ? "+" : "") + knots + " kts";
     }
 
