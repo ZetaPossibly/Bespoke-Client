@@ -10,7 +10,9 @@
  * replaces the values object, so that alias goes stale.
  *
  * The overlay is appended to the stock `spoilers` instrument, so the orange
- * position bar at index 3 stays intact.
+ * position bar at index 3 stays intact. A pad keeps the definition it was
+ * built from, so `instruments.init(...)` runs once to rebuild a pad that is
+ * already on screen with the new label.
  */
 (function () {
     "use strict";
@@ -23,6 +25,7 @@
     const state = {
         armed: false,
         aircraft: null, // last aircraft instance seen
+        refreshedFor: null, // aircraft whose pad was rebuilt for the label
         watchTimer: 0,
         padTimer: 0,
     };
@@ -99,7 +102,7 @@
         if (ac.groundContact) deployAndDisarm();
     }
 
-    /** Appends the green "SPLR ARM" overlay once. */
+    /** Appends the green "SPLR ARM" overlay to the definition, once. */
     function addIndicator() {
         if (typeof instruments === "undefined" || !instruments.definitions) return false;
         const definition = instruments.definitions.spoilers;
@@ -107,7 +110,7 @@
         if (!Array.isArray(definition.overlay.overlays)) return false;
 
         const overlays = definition.overlay.overlays;
-        if (overlays.some((overlay) => overlay && overlay.id === OVERLAY_ID)) return true;
+        if (overlays.some((overlay) => overlay && overlay.id === OVERLAY_ID)) return false;
 
         overlays.push({
             id: OVERLAY_ID,
@@ -122,7 +125,34 @@
         return true;
     }
 
-    /** 500 ms scan: gives the listed aircraft the stock spoiler pad once. */
+    /** True when the pad on screen was built with the label. */
+    function padHasLabel() {
+        if (typeof instruments === "undefined" || !instruments.list) return false;
+        const pad = instruments.list.spoilers;
+        if (!pad || !pad.overlay || !Array.isArray(pad.overlay.children)) return false;
+        return pad.overlay.children.some(
+            (child) => child && child.definition && child.definition.id === OVERLAY_ID,
+        );
+    }
+
+    /**
+     * Adds the label to the definition, then rebuilds a pad that is already on
+     * screen. A pad copies its definition when it is built, so the definition
+     * alone changes nothing until `instruments.init` runs again.
+     */
+    function ensureIndicator() {
+        addIndicator();
+        const ac = aircraft();
+        if (!ac || !ac.setup || !ac.setup.instruments) return;
+        if (typeof instruments === "undefined" || !instruments.list) return;
+        if (!instruments.list.spoilers) return; // this aircraft has no pad
+        if (padHasLabel()) return;
+        if (state.refreshedFor === ac) return; // one rebuild per aircraft
+        state.refreshedFor = ac;
+        instruments.init(ac.setup.instruments);
+    }
+
+    /** Gives the listed aircraft the stock spoiler pad, once. */
     function ensurePad() {
         const ac = aircraft();
         if (!ac || !ac.setup || !ac.setup.instruments) return;
@@ -136,11 +166,17 @@
         instruments.init(ac.setup.instruments);
     }
 
-    function start() {
-        addIndicator();
-        if (!state.watchTimer) state.watchTimer = setInterval(watch, 100);
-        if (!state.padTimer) state.padTimer = setInterval(ensurePad, 500);
+    /** 500 ms scan: label on the pad, pad on the aircraft. */
+    function poll() {
+        ensureIndicator();
         ensurePad();
+    }
+
+    function start() {
+        ensureIndicator();
+        ensurePad();
+        if (!state.watchTimer) state.watchTimer = setInterval(watch, 100);
+        if (!state.padTimer) state.padTimer = setInterval(poll, 500);
     }
 
     function stop() {

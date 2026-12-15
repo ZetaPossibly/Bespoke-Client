@@ -125,14 +125,22 @@ symbols, schema, and cross-references.
 
 Before writing code that touches the game:
 
-1. Call `get_game_map` (if the map is not already in context).
-2. Call `inspect_schema` on the relevant namespace.
-3. Call `find_references` on each method/property you plan to patch or
-   mutate. Read the **client matches first**.
-4. Call `read_symbol` (with context) or `read_lines` to see the real
-   implementation.
-5. Only then write the code. Run `verify_userscript` when testing a
-   candidate script.
+1. Inspect the compressed top-level map (`get_game_map` if not already in
+   context) to locate relevant namespaces.
+2. Drill down with `inspect_schema(path, max_depth)` to find exact property
+   names, types, and `@loc` line numbers.
+3. Use `find_references(symbol)` on any property or method you plan to
+   read, mutate, or patch. Check **WRITE** and **CALL** sites so you know
+   if the main game loop overwrites that property every frame or if other
+   subsystems depend on it. Read the **client matches first**.
+4. Use `read_symbol(symbol, context_lines)` or `read_lines(start, end)` to
+   read the exact implementation and surrounding closure variables before
+   writing hooks.
+5. Use `search_code(query)` only when you don't know which namespace owns a
+   feature.
+6. After writing the userscript, if the user asks to verify (or for complex
+   patches), optionally run `verify_userscript` to confirm zero runtime
+   errors.
 
 ### Keeping MrWade in sync
 
@@ -148,6 +156,62 @@ sees your current code. MrWade stores its data in
 `./data` path from the wrong working directory. Start/configure the MCP
 server with `cwd` set to the MrWade folder (or run `npm run extract` there
 and ensure the server's cwd is MrWade).
+
+## Runtime Userscript Rules (Critical)
+
+Userscripts execute **after or during page load** and cannot rewrite the
+game file statically before startup. Follow these patterns strictly:
+
+1. **Readiness Gate:** Never assume globals exist immediately. Poll or wait
+   until core instances (e.g., `window.geofs?.aircraft?.instance` and
+   `Cesium`) are initialized before attaching hooks.
+2. **Non-Destructive Monkey-Patching:** Never copy-paste and replace a large
+   game method just to inject behavior. Always wrap the original method,
+   preserving `this` and return values:
+   ```js
+   const origFn = target.method;
+   target.method = function (...args) {
+     // pre-hook
+     const res = origFn.apply(this, args);
+     // post-hook
+     return res;
+   };
+   ```
+3. **Survive Instance Replacement / Resets:** Check reset/spawn/vehicle-change
+   functions! If `geofs.aircraft.instance` (or similar objects) is replaced
+   when switching vehicles or resetting flights, patches placed on the old
+   instance vanish. Hook onto the **prototype**, the **spawning/reset
+   function**, or re-verify/re-attach hooks safely on reset.
+4. **Avoid Fighting the Game Loop:** If `find_references` shows a
+   physics/render loop overwrites a variable every tick, do NOT use a
+   separate `setInterval` to fight it. Hook immediately *after* that loop
+   step (or wrap the setter via `Object.defineProperty`).
+5. **Respect the Cesium vs. Game State Boundary:** Check whether the game
+   engine drives Cesium camera/entities every frame before mutating
+   `Cesium.*` objects directly; otherwise the game loop will overwrite your
+   Cesium changes on the next frame.
+6. **Idempotency & Isolation:** Wrap everything in an IIFE, guard against
+   double injection (`if (window.__modNameLoaded) return;
+   window.__modNameLoaded = true;`), avoid `GM_*` permissions unless strictly
+   necessary (prefer `localStorage` + standard DOM styles), and use unique DOM
+   IDs/CSS classes.
+7. **Deliverable Format:** Output a complete, ready-to-paste
+   `// ==UserScript==` block with `@match` set appropriately and clean inline
+   comments explaining which `@loc` hooks were patched and why.
+
+## Custom Client Integration (Bespoke Client)
+
+The extracted API map and AST indexes ALREADY include the user's custom
+client (`clients/*`, e.g., `clients/main.js`).
+
+- Always inspect `clients/*` matches returned by `find_references`,
+  `search_code`, and `@loc clients/...` tags before modifying game hooks or UI.
+- If the custom client already wraps a game method (e.g. `flight.tick`,
+  `ui.*`, `controls.*`), **wrap the current patched method** cleanly without
+  overwriting or breaking the custom client's logic.
+- Reuse the custom client's existing globals, event bus, settings store, or
+  UI containers where appropriate so new scripts look and behave natively
+  inside Bespoke Client.
 
 ## Quick checklist
 
