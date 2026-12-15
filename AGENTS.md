@@ -179,8 +179,7 @@ Use both sources for speed and accuracy:
   docs, and configs. Read several files in one call. MrWade's `clients/*`
   snapshot can be stale until `npm run extract` is re-run.
 - **Keep requests targeted and batched.** Batch independent searches and
-  reads in one response. `read_lines` returns at most 200 lines per call;
-  use `read_symbol(..., context_lines)` for closure context and multiple
+  reads in one response. use `read_symbol(..., context_lines)` for closure context and multiple
   targeted ranges for long functions. Preserve exact line numbers from
   MrWade.
 - **Prefer built-in search tools over shell tools.** Use `code_search`
@@ -188,23 +187,12 @@ Use both sources for speed and accuracy:
   installed in the terminal.
 - **Do not verify from source alone.** `verify_userscript` launches the
   real game. Run it for complex patches or when runtime behavior is
-  uncertain. If a UI or visual change was not run, say so in the report.
-
-### Keeping MrWade in sync
-
-The snapshot is built by `npm run extract` in the MrWade folder. Re-run it
-after changing Bespoke Client files or switching game versions so the MCP
-sees your current code. Until then, trust live project files over the
-`clients/*` snapshot. MrWade stores its data in
-`/Users/sumi/Documents/Programming/MrWade/data` (`game.pretty.js`,
-`clients/*`, `schema.json`, `symbols.json`, `xrefs.json`,
-`manifest.json`).
-
-**Troubleshooting:** if MrWade tools return
-`Missing /Users/sumi/data/game.pretty.js`, the server resolved its relative
-`./data` path from the wrong working directory. Start/configure the MCP
-server with `cwd` set to the MrWade folder (or run `npm run extract` there
-and ensure the server's cwd is MrWade).
+  uncertain. Ignore for validating visual tests, those cannot be confirmed.
+- **Never try to inspect visuals in the game.** Agents cannot see the game
+  screen or verify how in-game UI looks. Do not attempt screenshots, visual
+  checks, or in-game appearance tests. For UI or visual changes, check what
+  you can from code and runtime logs, then state plainly that you did not
+  view the result.
 
 ## Runtime Userscript Rules (Critical)
 
