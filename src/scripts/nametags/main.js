@@ -23,6 +23,7 @@
     .addItem("Shortened Aircraft Names", "shortenAircraft", "checkbox", false)
     .addItem("Distance", "distance", "checkbox", true)
     .addItem("Airspeed", "airspeed", "checkbox", true)
+    .addItem("Relative Speed", "relSpeed", "checkbox", false)
     .addItem("Row 1 Seperator", "row1Sep", "text", " | ")
     .addItem("Row 2 Seperator", "row2Sep", "text", " - ")
     .addItem("Font size", "fontSize", "number", 12)
@@ -30,6 +31,44 @@
     function formatDistance(meters) {
         if (meters < 1000) return meters.toFixed(0) + " m";
         return (meters / 1000).toFixed(2) + " km";
+    }
+
+    // Rate of change of the 3D distance to the target, in knots.
+    // Positive means closing (moving towards the target), negative means moving away.
+    function formatRelativeSpeed(o) {
+        const me = geofs.aircraft.instance;
+        const targetLla = o.referencePoint && o.referencePoint.lla;
+        if (!me || !me.rigidBody || !me.llaLocation || !targetLla) return "";
+        const ve = (o.correctedVelocity && o.correctedVelocity.length >= 3)
+            ? o.correctedVelocity
+            : (o.lastUpdate && o.lastUpdate.ve);
+        const myVel = me.rigidBody.getLinearVelocity();
+        if (!ve || !myVel) return "";
+
+        // Same flat-earth local frame as the game's lla math (x east, y north, z up).
+        const R = 6371000;
+        const DEG = Math.PI / 180;
+        const mPerDeg = R * DEG;
+        const myLla = me.llaLocation;
+
+        const dNorth = (targetLla[0] - myLla[0]) * mPerDeg;
+        const dEast = (targetLla[1] - myLla[1]) * mPerDeg * Math.cos((myLla[0] + targetLla[0]) * 0.5 * DEG);
+        const dUp = (targetLla[2] || 0) - (myLla[2] || 0);
+        const dist = Math.hypot(dNorth, dEast, dUp);
+        if (dist < 1e-3) return "";
+
+        // Target velocity arrives as [lat deg/ms, lon deg/ms, altitude m/ms].
+        const tgtEast = ve[1] * 1000 * mPerDeg * Math.cos(targetLla[0] * DEG);
+        const tgtNorth = ve[0] * 1000 * mPerDeg;
+        const tgtUp = ve[2] * 1000;
+
+        const relEast = myVel[0] - tgtEast;
+        const relNorth = myVel[1] - tgtNorth;
+        const relUp = myVel[2] - tgtUp;
+
+        const closingMs = (relNorth * dNorth + relEast * dEast + relUp * dUp) / dist;
+        const knots = Math.round(closingMs * 1.94384449);
+        return (knots > 0 ? "+" : "") + knots + " kts";
     }
 
     function withPrecedingWord(words, word) {
@@ -94,11 +133,22 @@
                 ? o.lastUpdate.st.as.toFixed(0) + " kts"
                 : "";
 
-            o.label.text = [acid, cs].filter(Boolean).join(row1Sep) + "\n" + [aircraft, distance, airspeed].filter(Boolean).join(row2Sep);
+            const relSpeed = labUi.getBool("relSpeed") ? formatRelativeSpeed(o) : "";
+
+            o.label.text = [acid, cs].filter(Boolean).join(row1Sep) + "\n" + [aircraft, distance, airspeed, relSpeed].filter(Boolean).join(row2Sep);
         })
     }
 
-    setInterval(updateCallsigns, 1000);
+    const originalUpdate = multiplayer.update;
+    multiplayer.update = function (...args) {
+        const result = originalUpdate.apply(this, args);
+        if (labUi.isEnabled) updateCallsigns();
+        return result;
+    };
+
+    labUi.on("toggle", () => {
+        if (!labUi.isEnabled) updateCallsigns();
+    });
 
     labUi.on("fontSize:change", (value) => {
         multiplayer.labelOptions.default.font = "bold " + value + "pt sans-serif"
