@@ -44,6 +44,7 @@ const scripts = {
     spam: getUrl("scripts/spam/main.js"),
     nametags: getUrl("scripts/nametags/main.js"),
     christmasSnow: getUrl("scripts/christmasSnow/main.js"),
+    smoke: getUrl("scripts/smoke/main.js"),
 
     //slew: getUrl("scripts/external/slew/slew.js") 
 }

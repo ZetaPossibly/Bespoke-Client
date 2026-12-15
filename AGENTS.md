@@ -54,7 +54,9 @@ Read `README.md` and `LICENCE` first.
 
 ## How to develop
 
-1. **Read the game and client API with MrWade before editing.** Never guess
+1. **Read the game and client API before editing.** Use MrWade for the
+   base game API and cross-references. Read the current project files
+   directly for Bespoke Client code, docs, and configs. Never guess
    property names or method signatures. See the next section.
 2. **Add a feature as a new module** in `src/scripts/<name>/main.js`:
    - Wrap the file in `(function () { ... })();`.
@@ -94,6 +96,26 @@ MrWade is a local MCP server at
 extracted snapshot of the real GeoFS game (`beta.geo-fs.com`, v4) plus all
 Bespoke Client source files captured by loading `main.user.js`. It indexes
 symbols, schema, and cross-references.
+
+### Availability and startup (critical)
+
+MrWade is a stdio MCP server that can start on demand. At the start of a
+chat, `search_mcp_tools` can list the MrWade server with `tools: 0` while
+the process is cold. This does **not** mean MrWade is unavailable.
+
+- **Call MrWade directly first.** Do not use `search_mcp_tools` as a
+  health check, and do not fall back to raw file searches before trying
+  `call_mcp_tool`. Calling a MrWade tool directly (for example
+  `get_game_map`) starts or attaches the server. Tool discovery usually
+  reports all 7 tools after that.
+- If a direct call fails, reconnect/enable MrWade in the Freebuff desktop
+  MCP settings and check that it lists 7 tools. Keep the server command
+  as `node` with arg
+  `/Users/sumi/Documents/Programming/MrWade/mcp-server.mjs` and `cwd`
+  `/Users/sumi/Documents/Programming/MrWade`.
+- Do not assume one failed schema path means the MCP is broken. Try the
+  parent path, an array path without `[0]`, or read source lines near the
+  `@loc` line instead.
 
 ### Tools and when to use them
 
@@ -138,15 +160,42 @@ Before writing code that touches the game:
    writing hooks.
 5. Use `search_code(query)` only when you don't know which namespace owns a
    feature.
-6. After writing the userscript, if the user asks to verify (or for complex
-   patches), optionally run `verify_userscript` to confirm zero runtime
-   errors.
+6. After writing the userscript, run `verify_userscript` when the user
+   asks to verify, when patching complex runtime behavior, or when hooks
+   touch frequently rewritten game state. Read its logs and fix errors
+   before reporting success. Source reading alone is not a runtime test.
+
+### MrWade + direct project files
+
+Use both sources for speed and accuracy:
+
+- **MrWade is the index for the base game and cross-references.** Use
+  `get_game_map` once when needed, then `inspect_schema`,
+  `find_references`, `read_symbol`, `read_lines`, and `search_code` to
+  confirm exact property names, `write`/`call` sites, and client hooks.
+  Check client matches before changing any shared game method.
+- **Live project files are the source of truth for Bespoke Client.** Use
+  `read_files`, project `code_search`, and `glob` for current client code,
+  docs, and configs. Read several files in one call. MrWade's `clients/*`
+  snapshot can be stale until `npm run extract` is re-run.
+- **Keep requests targeted and batched.** Batch independent searches and
+  reads in one response. `read_lines` returns at most 200 lines per call;
+  use `read_symbol(..., context_lines)` for closure context and multiple
+  targeted ranges for long functions. Preserve exact line numbers from
+  MrWade.
+- **Prefer built-in search tools over shell tools.** Use `code_search`
+  for text search and `glob` for file names. Do not depend on `rg` being
+  installed in the terminal.
+- **Do not verify from source alone.** `verify_userscript` launches the
+  real game. Run it for complex patches or when runtime behavior is
+  uncertain. If a UI or visual change was not run, say so in the report.
 
 ### Keeping MrWade in sync
 
 The snapshot is built by `npm run extract` in the MrWade folder. Re-run it
 after changing Bespoke Client files or switching game versions so the MCP
-sees your current code. MrWade stores its data in
+sees your current code. Until then, trust live project files over the
+`clients/*` snapshot. MrWade stores its data in
 `/Users/sumi/Documents/Programming/MrWade/data` (`game.pretty.js`,
 `clients/*`, `schema.json`, `symbols.json`, `xrefs.json`,
 `manifest.json`).
@@ -215,8 +264,12 @@ client (`clients/*`, e.g., `clients/main.js`).
 
 ## Quick checklist
 
-- [ ] Used MrWade (`get_game_map` → `inspect_schema` → `find_references` → `read_symbol`) before coding.
+- [ ] Called MrWade directly (not just `search_mcp_tools`) and used
+      `get_game_map` → `inspect_schema` → `find_references` → `read_symbol` before coding.
+- [ ] Read live project files for current client code; refreshed MrWade
+      after client or game changes when needed.
 - [ ] Wrapped game methods instead of replacing them, and handled resets.
 - [ ] Registered new module in `src/main.js` `scripts`.
 - [ ] Uses BUIM section with a unique prefix and cleans up on disable.
+- [ ] Ran `verify_userscript` for complex/runtime-risky patches when needed.
 - [ ] No edits to `classified/` used by loaded code
