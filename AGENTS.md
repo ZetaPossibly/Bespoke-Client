@@ -34,7 +34,10 @@ Read `README.md` and `LICENCE` first.
 - `src/scripts/` — feature modules. Each is an IIFE loaded after the helpers:
   - `benevolance` — dark/transparent theme, map tile styles, remove "Foo"
     players (overrides map/multiplayer rendering methods).
-  - `chatFix` — chat keybind (`ui.chat.showInput`).
+  - `utilities` — misc utilities in one BUIM section. `main.js` builds the
+    section and loads the other files; each file registers itself:
+    `chatFix.js` (chat keybind, `ui.chat.showInput`), `spoilerArming.js`
+    (air spoiler arming, touchdown deploy, green `SPLR ARM` pad label).
   - `freelook` — pointer-lock orbit camera.
   - `infoPanels` — flight data, FPS, missile list panels (`manager.js`
     loads the other files and builds the BUIM section).
@@ -65,7 +68,7 @@ Read `README.md` and `LICENCE` first.
      timers, listeners, shader stages, etc.
 3. **Respect load order.** Helpers load before scripts; scripts load in
    object order and are awaited one by one. A module may use helpers and
-   earlier globals. `chatFix` uses `ui`, and `overg` awaits its shader fetch
+   earlier globals. `utilities/chatFix` uses `ui`, and `overg` awaits its shader fetch
    via `getUrl`.
 4. **Patch the game non-destructively.** Prefer wrapping an existing method:
    save the original, call it with `apply(this, arguments)`, return its
