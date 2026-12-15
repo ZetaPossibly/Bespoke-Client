@@ -31,6 +31,7 @@ const helpers = {
     buim: getUrl("helpers/buim/main.js"),
     "buim-panel": getUrl("helpers/buim/panel.js"),
     silk: getUrl("helpers/silk/main.js"),
+    customMath: getUrl("helpers/customMath/main.js"),
 }
 
 const scripts = {

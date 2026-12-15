@@ -46,10 +46,7 @@
             const acid = labUi.getBool("acid") ? o.acid : "";
             const cs = labUi.getBool("cs") ? o.callsign : "";
             const aircraft = labUi.getBool("aircraft") ? aircraft_codes.get(String(o.aircraft)) : "";
-
-            const distance = labUi.getBool("distance") && typeof o.distance === "number"
-                ? formatDistance(o.distance)
-                : "";
+            const distance = labUi.getBool("distance") ? formatDistance(window.customMath.approxDistanceLLA(geofs.aircraft.instance.llaLocation, o.currentInterpolatedCoord)) || o.distance : "";
 
             const airspeed = labUi.getBool("airspeed") && o.lastUpdate && o.lastUpdate.st && typeof o.lastUpdate.st.as === "number"
                 ? o.lastUpdate.st.as.toFixed(0) + " kts"
