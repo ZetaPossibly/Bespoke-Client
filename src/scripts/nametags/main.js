@@ -88,7 +88,7 @@
             const cs = labUi.getBool("cs") ? o.callsign : "";
             let aircraft = labUi.getBool("aircraft") ? aircraft_codes.get(String(o.aircraft)) : "";
             if (aircraft && labUi.getBool("shortenAircraft")) aircraft = shortenAircraftName(aircraft);
-            const distance = labUi.getBool("distance") ? formatDistance(window.customMath.approxDistanceLLA(geofs.aircraft.instance.llaLocation, o.currentInterpolatedCoord)) || o.distance : "";
+            const distance = labUi.getBool("distance") ? formatDistance(window.customMath.approxDistanceLLA(geofs.aircraft.instance.llaLocation, o.referencePoint.lla)) || o.distance : "";
 
             const airspeed = labUi.getBool("airspeed") && o.lastUpdate && o.lastUpdate.st && typeof o.lastUpdate.st.as === "number"
                 ? o.lastUpdate.st.as.toFixed(0) + " kts"
