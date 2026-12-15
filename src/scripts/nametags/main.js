@@ -24,7 +24,7 @@
     .addItem("Distance", "distance", "checkbox", true)
     .addItem("Airspeed", "airspeed", "checkbox", true)
     .addItem("Relative Speed", "relSpeed", "checkbox", false)
-    .addItem("Row 1 Seperator", "row1Sep", "text", " | ")
+    .addItem("Row 1 Seperator", "row1Sep", "text", " | ")   
     .addItem("Row 2 Seperator", "row2Sep", "text", " - ")
     .addItem("Font size", "fontSize", "number", 12)
 
@@ -83,15 +83,22 @@
     function shortenAircraftName(name) {
         if (!name) return name;
         const clean = name.replace(/\([^)]*\)/g, " ");
-        const words = clean.split(/[\s/]+/).filter(Boolean);
+        let words = clean.split(/\s+/).filter(Boolean);
         if (!words.length) return name;
 
         // Rule 1: any word connected by hyphens
         const hyphenWords = words.filter((w) => w.includes("-"));
         if (hyphenWords.length) return hyphenWords.join(" ");
 
-        // Rules 2-4: words with numbers
-        const numWords = words.filter((w) => /\d/.test(w));
+        // Rule 2: only one word with numbers
+        let numWords = words.filter((w) => /\d/.test(w));
+        if (numWords.length === 1) return withPrecedingWord(words, numWords[0]);
+
+        // Split by forward slashes only after rule 2 fails
+        words = clean.split(/[\s/]+/).filter(Boolean);
+        numWords = words.filter((w) => /\d/.test(w));
+
+        // Rule 3: word with the least digits, with rule 4 applied
         if (numWords.length === 1) return withPrecedingWord(words, numWords[0]);
         if (numWords.length > 1) {
             let best = numWords[0];
