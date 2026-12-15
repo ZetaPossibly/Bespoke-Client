@@ -1,19 +1,23 @@
 /**
  * Christmas Snow ❄
  * ----------------
- * Festive snowfall rendered on a single full-screen 2D canvas that sits above
- * every GeoFS / Bespoke UI layer with `pointer-events:none`, so every control
- * underneath stays clickable.
+ * Festive snowfall rendered inside the background layer of each allowed UI
+ * panel. Every panel gets its own snow canvas as the first child with
+ * `z-index:-1` inside an isolated stacking context, so the snow paints above
+ * the panel's background but below all of its text and controls. Every
+ * canvas has `pointer-events:none`, so controls stay clickable.
  *
- * The snow is clipped to the visible UI panels (Bespoke menu, GeoFS
- * preferences, aircraft / left panel, bottom bar, chat…). An optional "hide
- * from nav" checkbox also cuts the snow out of the map / navigation panel.
+ * Snow is drawn in the Bespoke menu, GeoFS preferences, left panel, bottom
+ * bar, lists, map viewport and user dialog. It never falls over the top bar
+ * or the chat menu: those panels are excluded and cut out of every snow
+ * layer. An optional "hide from nav" checkbox also keeps snow out of the
+ * map / navigation panel.
  *
  * The module and its BUIM section exist in December only. Outside December
  * nothing is created; if the page stays open across the month change, the
- * canvas and the section are removed.
+ * canvases and the section are removed.
  *
- * Settings live in the BUIM section "Christmas Snow ❄" and are stored under
+ * Settings live in the BUIM section "🎅 Ho Ho Ho!" and are stored under
  * localStorage keys `christmasSnow:<key>`.
  *
  * Public API: window.ChristmasSnow.{getConfig,setConfig,start,stop,canvas}
@@ -23,9 +27,9 @@
     if (window.__christmasSnowLoaded) return;
     window.__christmasSnowLoaded = true;
 
-    const NAME = "Christmas Snow ❄";
+    const NAME = "🎅 Ho Ho Ho!";
     const PREFIX = "christmasSnow:"; // localStorage keys and BUIM input ids
-    const VERSION = "2.0.0";
+    const VERSION = "2.1.0";
     const DECEMBER = 11; // Date#getMonth() is zero-based
     const RGB = { r: 0xe8, g: 0xec, b: 0xf1 }; // fixed silver #e8ecf1
 
@@ -68,22 +72,31 @@
         },
     };
 
-    // UI which the snow is drawn over. .geofs-ui-bottom is the bottom bar
-    // BUIM itself waits for (helpers/buim/main.js waitForEl(".geofs-ui-bottom")).
+    // UI panels which get snow inside their own background layer.
+    // .geofs-ui-top (top bar) and chat panels are deliberately absent.
+    // .geofs-ui-bottom is the bottom bar BUIM waits for
+    // (helpers/buim/main.js waitForEl(".geofs-ui-bottom")).
     const UI_SELECTORS = [
         "#buim-menu",
         ".geofs-preferences",
         ".geofs-preference-list",
         ".geofs-ui-bottom",
         ".geofs-ui-left",
-        ".geofs-ui-top",
         ".geofs-list",
-        ".geofs-chat-messages",
         ".geofs-map-viewport",
         ".geofs-user-dialog",
     ];
 
-    // Map / navigation panel areas, cut out when "hide from nav" is enabled.
+    // Areas where snow must never appear, even if an allowed panel overlaps
+    // them. The top bar and the chat menu are always excluded.
+    const EXCLUDE_SELECTORS = [
+        ".geofs-ui-top",
+        ".geofs-chat-messages",
+        ".geofs-chat-input-section",
+        ".geofs-chat-form",
+    ];
+
+    // Map / navigation panel areas, excluded when "hide from nav" is enabled.
     const NAV_SELECTORS = [
         ".geofs-map-list",
         ".geofs-map-viewport",
@@ -113,10 +126,7 @@
 
     // ─── State ──────────────────────────────────────────────────────────────────
     let cfg = readConfig();
-    let canvas = null, ctx = null;
-    let W = 0, H = 0;
-    let flakes = [];
-    let uiRects = [], navRects = [];
+    const layers = new Map(); // panel element -> snow layer
     let sprites = null;
     let lastDraw = 0, cleared = true, booted = false;
     let rafId = 0, buimPoll = 0, rectTimer = 0, resizeTimer = 0;
@@ -166,13 +176,13 @@
     }
 
     // ─── Particles ──────────────────────────────────────────────────────────────
-    function makeFlake(randomY) {
+    function makeFlake(layer, randomY) {
         const lo = Math.min(cfg.minSize, cfg.maxSize);
         const hi = Math.max(cfg.minSize, cfg.maxSize);
         const r = lo + Math.random() * Math.max(0.01, hi - lo);
         return {
-            x: Math.random() * Math.max(1, W),
-            y: randomY ? Math.random() * Math.max(1, H) : -r - 2,
+            x: Math.random() * Math.max(1, layer.w),
+            y: randomY ? Math.random() * Math.max(1, layer.h) : -r - 2,
             r,
             speedFactor: 0.55 + (r / Math.max(hi, 0.01)) * 0.7 + Math.random() * 0.2,
             phase: Math.random() * Math.PI * 2,
@@ -182,121 +192,226 @@
             shapeSeed: Math.random(),
         };
     }
+
     function adjustParticles() {
+        let totalArea = 0;
+        for (const layer of layers.values()) totalArea += layer.w * layer.h;
         const target = Math.round(cfg.particleAmount);
-        while (flakes.length < target) flakes.push(makeFlake(true));
-        if (flakes.length > target) flakes.length = target;
+
+        for (const layer of layers.values()) {
+            const area = layer.w * layer.h;
+            const count = (totalArea > 0 && target > 0)
+                ? Math.max(1, Math.round(target * (area / totalArea)))
+                : 0;
+            while (layer.flakes.length < count) layer.flakes.push(makeFlake(layer, true));
+            if (layer.flakes.length > count) layer.flakes.length = count;
+        }
     }
 
-    // ─── Canvas setup / resize ──────────────────────────────────────────────────
+    // ─── Snow layers inside UI panels ───────────────────────────────────────────
     function injectStyles() {
         if (document.getElementById("christmas-snow-styles")) return;
         const style = document.createElement("style");
         style.id = "christmas-snow-styles";
         style.textContent = `
-            #christmas-snow-canvas {
-                position: fixed; inset: 0; width: 100%; height: 100%;
-                pointer-events: none; z-index: 2147483000;
+            .christmas-snow-layer {
+                position: absolute; inset: 0; width: 100%; height: 100%;
+                pointer-events: none; z-index: -1; display: block;
             }
         `;
         document.head.appendChild(style);
     }
 
-    function ensureCanvas() {
-        if (canvas) return;
-        canvas = document.createElement("canvas");
-        canvas.id = "christmas-snow-canvas";
-        canvas.setAttribute("aria-hidden", "true");
-        ctx = canvas.getContext("2d");
-        document.body.appendChild(canvas);
-        resize();
-    }
-    function resize() {
-        if (!canvas || !ctx) return;
-        W = window.innerWidth;
-        H = window.innerHeight;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.round(W * dpr);
-        canvas.height = Math.round(H * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        refreshRects();
-    }
-    function onResize() {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(resize, 120);
+    function setHostStyle(el, prop, value) {
+        el.style.setProperty(prop, value);
     }
 
-    function collectRects(selectors) {
-        const out = [];
-        for (const sel of selectors) {
+    function createLayer(el) {
+        const layer = {
+            el,
+            canvas: document.createElement("canvas"),
+            ctx: null,
+            w: 0,
+            h: 0,
+            dpr: 1,
+            flakes: [],
+            savedPosition: null,
+            savedIsolation: null,
+        };
+        layer.canvas.className = "christmas-snow-layer";
+        layer.canvas.setAttribute("aria-hidden", "true");
+        layer.ctx = layer.canvas.getContext("2d");
+
+        const cs = getComputedStyle(el);
+        layer.savedPosition = el.style.position;
+        layer.savedIsolation = el.style.isolation;
+        if (cs.position === "static") setHostStyle(el, "position", "relative");
+        setHostStyle(el, "isolation", "isolate");
+
+        el.insertBefore(layer.canvas, el.firstChild);
+        layers.set(el, layer);
+        sizeLayer(layer);
+        return layer;
+    }
+
+    function sizeLayer(layer) {
+        if (!layer.el.isConnected) return;
+        const rect = layer.el.getBoundingClientRect();
+        const w = Math.max(1, Math.round(rect.width));
+        const h = Math.max(1, Math.round(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (layer.w === w && layer.h === h && layer.dpr === dpr) return;
+
+        const oldW = layer.w || w;
+        const oldH = layer.h || h;
+        layer.w = w;
+        layer.h = h;
+        layer.dpr = dpr;
+        layer.canvas.width = Math.round(w * dpr);
+        layer.canvas.height = Math.round(h * dpr);
+        layer.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        if (layer.flakes.length) {
+            const sx = w / Math.max(1, oldW);
+            const sy = h / Math.max(1, oldH);
+            for (const f of layer.flakes) {
+                f.x *= sx;
+                f.y *= sy;
+            }
+        }
+    }
+
+    function removeLayer(el) {
+        const layer = layers.get(el);
+        if (!layer) return;
+        layers.delete(el);
+        if (layer.canvas && layer.canvas.parentNode) layer.canvas.parentNode.removeChild(layer.canvas);
+        if (layer.el && layer.el.isConnected) {
+            if (layer.savedPosition) layer.el.style.position = layer.savedPosition;
+            else layer.el.style.removeProperty("position");
+            if (layer.savedIsolation) layer.el.style.isolation = layer.savedIsolation;
+            else layer.el.style.removeProperty("isolation");
+        }
+        if (layer.ctx) layer.ctx.clearRect(0, 0, layer.w, layer.h);
+    }
+
+    function clearAllLayers() {
+        for (const layer of layers.values()) {
+            if (layer.ctx) layer.ctx.clearRect(0, 0, layer.w, layer.h);
+        }
+    }
+
+    function isVisibleElement(el) {
+        if (!el || !el.isConnected) return false;
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden") return false;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 2 || r.height <= 2) return false;
+        if (r.right <= 0 || r.bottom <= 0 || r.left >= window.innerWidth || r.top >= window.innerHeight) return false;
+        return true;
+    }
+
+    function isExcludedElement(el) {
+        const exclude = cfg.hideInNav
+            ? EXCLUDE_SELECTORS.concat(NAV_SELECTORS)
+            : EXCLUDE_SELECTORS;
+        const selector = exclude.join(",");
+        if (!selector) return false;
+        return !!el.closest(selector);
+    }
+
+    function collectPanelElements() {
+        if (!document.body) return [];
+        const found = [];
+        const seen = new Set();
+        for (const sel of UI_SELECTORS) {
             document.querySelectorAll(sel).forEach((el) => {
-                const r = el.getBoundingClientRect();
-                if (r.width <= 2 || r.height <= 2) return;
-                if (r.right <= 0 || r.bottom <= 0 || r.left >= W || r.top >= H) return;
-                const cs = getComputedStyle(el);
-                if (cs.display === "none" || cs.visibility === "hidden") return;
-                out.push({ x: r.left, y: r.top, w: r.width, h: r.height });
+                if (seen.has(el)) return;
+                seen.add(el);
+                if (isExcludedElement(el)) return;
+                if (!isVisibleElement(el)) return;
+                found.push(el);
             });
         }
-        return out;
+        // Keep only the innermost panel when selected panels are nested, so
+        // snow is not drawn twice in the same area.
+        return found.filter((el) =>
+            !found.some((other) => other !== el && el.contains(other))
+        );
     }
 
-    function refreshRects() {
-        if (!document.body) { uiRects = []; navRects = []; return; }
-        uiRects = collectRects(UI_SELECTORS);
-        navRects = cfg.hideInNav ? collectRects(NAV_SELECTORS) : [];
+    function collectExcludeRects() {
+        const selectors = cfg.hideInNav
+            ? EXCLUDE_SELECTORS.concat(NAV_SELECTORS)
+            : EXCLUDE_SELECTORS;
+        const rects = [];
+        for (const sel of selectors) {
+            document.querySelectorAll(sel).forEach((el) => {
+                const cs = getComputedStyle(el);
+                if (cs.display === "none" || cs.visibility === "hidden") return;
+                const r = el.getBoundingClientRect();
+                if (r.width <= 2 || r.height <= 2) return;
+                rects.push(r);
+            });
+        }
+        return rects;
+    }
+
+    function syncLayers() {
+        if (!document.body) {
+            for (const el of Array.from(layers.keys())) removeLayer(el);
+            return;
+        }
+        const wanted = collectPanelElements();
+        const wantedSet = new Set(wanted);
+
+        for (const el of Array.from(layers.keys())) {
+            if (!wantedSet.has(el) || !el.isConnected) removeLayer(el);
+        }
+        for (const el of wanted) {
+            if (!layers.has(el)) createLayer(el);
+        }
+        for (const layer of layers.values()) {
+            // Re-attach if the panel's content was rewritten.
+            if (layer.canvas.parentNode !== layer.el) {
+                layer.el.insertBefore(layer.canvas, layer.el.firstChild);
+            }
+            sizeLayer(layer);
+        }
+        adjustParticles();
+    }
+
+    function onResize() {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(syncLayers, 120);
     }
 
     // ─── Render loop ────────────────────────────────────────────────────────────
-    function clearCanvas() {
-        if (!cleared && ctx) ctx.clearRect(0, 0, W, H);
-        cleared = true;
-    }
+    function drawLayer(layer, t, dt, excludeRects) {
+        const ctx = layer.ctx;
+        if (!ctx) return;
+        const w = layer.w;
+        const h = layer.h;
+        if (w <= 0 || h <= 0) return;
 
-    function frame(now) {
-        rafId = requestAnimationFrame(frame);
-        if (!canvas || !ctx) return;
-        if (!canvas.isConnected && document.body) document.body.appendChild(canvas); // survive DOM churn
+        ctx.clearRect(0, 0, w, h);
 
-        const dt = lastDraw ? Math.min((now - lastDraw) / 1000, 0.05) : 0.016;
-        lastDraw = now;
-        const t = now / 1000;
-
-        if (!isActive() || !uiRects.length) {
-            clearCanvas();
-            return;
-        }
-
-        cleared = false;
-        ensureSprites();
-
-        // Strength scales opacity (x0–x2) and, mildly, fall speed.
         const strengthMul = cfg.strength / 100;
         const speedMul = 0.6 + 0.4 * strengthMul;
-
-        // Wind plus smooth gusts.
         let windEff = cfg.wind;
         windEff += (Math.sin(t * 0.5) * 0.6 + Math.sin(t * 0.17 + 1.3) * 0.4) *
             (Math.abs(cfg.wind) * 1.1 + 35);
 
-        ctx.clearRect(0, 0, W, H);
-
-        // Snow is drawn over UI panels only.
-        ctx.save();
-        ctx.beginPath();
-        for (const r of uiRects) ctx.rect(r.x, r.y, r.w, r.h);
-        ctx.clip();
-
-        for (const f of flakes) {
+        for (const f of layer.flakes) {
             const vy = cfg.fallSpeed * speedMul * f.speedFactor;
             const vx = windEff * clamp(1.2 - f.speedFactor * 0.5, 0.3, 1.2);
             f.x += vx * dt;
             f.y += vy * dt;
-            if (f.x < -12) f.x = W + 12;
-            else if (f.x > W + 12) f.x = -12;
-            if (f.y - f.r > H) { // left the screen -> respawn at top
+            if (f.x < -12) f.x = w + 12;
+            else if (f.x > w + 12) f.x = -12;
+            if (f.y - f.r > h) { // left the panel -> respawn at top
                 f.y = -f.r - 2;
-                f.x = Math.random() * Math.max(1, W);
+                f.x = Math.random() * Math.max(1, w);
             }
 
             const rx = f.x + Math.sin(t * f.swayFreq + f.phase) * cfg.sway;
@@ -328,23 +443,56 @@
             }
         }
 
-        ctx.restore();
+        // Cut the snow out of the top bar, chat menu and (optionally) nav.
+        if (excludeRects.length) {
+            const cRect = layer.canvas.getBoundingClientRect();
+            let erased = false;
+            for (const r of excludeRects) {
+                if (r.right <= cRect.left || r.bottom <= cRect.top ||
+                    r.left >= cRect.right || r.top >= cRect.bottom) continue;
+                if (!erased) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = "destination-out";
+                    ctx.fillStyle = "#000";
+                    erased = true;
+                }
+                ctx.fillRect(r.left - cRect.left, r.top - cRect.top, r.right - r.left, r.bottom - r.top);
+            }
+            if (erased) ctx.restore();
+        }
+    }
 
-        // Optional: erase the snow from the map / navigation panel.
-        if (navRects.length) {
-            ctx.save();
-            ctx.globalCompositeOperation = "destination-out";
-            for (const r of navRects) ctx.fillRect(r.x, r.y, r.w, r.h);
-            ctx.restore();
+    function frame(now) {
+        rafId = requestAnimationFrame(frame);
+
+        const dt = lastDraw ? Math.min((now - lastDraw) / 1000, 0.05) : 0.016;
+        lastDraw = now;
+        const t = now / 1000;
+
+        if (!isActive() || !layers.size) {
+            if (!cleared) {
+                clearAllLayers();
+                cleared = true;
+            }
+            return;
+        }
+
+        cleared = false;
+        ensureSprites();
+        const excludeRects = collectExcludeRects();
+        for (const layer of layers.values()) {
+            drawLayer(layer, t, dt, excludeRects);
         }
     }
 
     // ─── Settings application / presets / public API ────────────────────────────
     function applySettings() {
         cfg = readConfig();
-        adjustParticles();
-        refreshRects();
-        if (!isActive()) clearCanvas();
+        syncLayers();
+        if (!isActive()) {
+            clearAllLayers();
+            cleared = true;
+        }
     }
 
     function applyPreset(preset) {
@@ -379,7 +527,10 @@
         setConfig,
         start: () => setConfig({ Enabled: true }),
         stop: () => setConfig({ Enabled: false }),
-        canvas: () => canvas,
+        canvas: () => {
+            const first = layers.values().next();
+            return first.done ? null : first.value.canvas;
+        },
     };
 
     // ─── BUIM integration (native Bespoke Client settings section) ──────────────
@@ -388,13 +539,13 @@
         if (typeof window.BUIM !== "function") return false;
         try {
             const ui = new window.BUIM(NAME, "christmasSnow");
-            ui.addSubHeading("Snow falls over the Bespoke menu, GeoFS panels and the bottom bar. Pick a preset.");
-            ui.addButton("Preset: Sparse / Subtle", () => applyPreset(PRESETS.sparse));
-            ui.addButton("Preset: Light Flurry ❄", () => applyPreset(PRESETS.light));
-            ui.addButton("Preset: Gentle Snow ❄❄", () => applyPreset(PRESETS.gentle));
-            ui.addButton("Preset: Blizzard ❄❄❄", () => applyPreset(PRESETS.blizzard));
+            ui.addSubHeading("Its Timeeeeeeeee!");
+            ui.addButton("Sparse / Subtle", () => applyPreset(PRESETS.sparse));
+            ui.addButton("Light Flurry ❄", () => applyPreset(PRESETS.light));
+            ui.addButton("Gentle Snow ❄❄", () => applyPreset(PRESETS.gentle));
+            ui.addButton("Blizzard ❄❄❄", () => applyPreset(PRESETS.blizzard));
             ui.addDropdown("Flake Shape", "shape", SHAPES, "mixed");
-            ui.addItem("Hide Snow Over Nav / Map Panel", "hideInNav", "checkbox", false);
+            ui.addItem("Hide on Nav", "hideInNav", "checkbox", false);
             buimSection = ui;
 
             const sections = document.querySelectorAll("#buim-menu .buim-section");
@@ -418,13 +569,10 @@
         booted = true;
         cfg = readConfig();
         injectStyles();
-        ensureCanvas();
-        flakes = [];
-        adjustParticles();
+        syncLayers();
         window.addEventListener("resize", onResize);
         window.addEventListener("orientationchange", onResize);
-        rectTimer = setInterval(refreshRects, 300);
-        refreshRects();
+        rectTimer = setInterval(syncLayers, 300);
         rafId = requestAnimationFrame(frame);
 
         if (!initBuim()) {
@@ -451,14 +599,11 @@
         }
         if (sectionEl) { sectionEl.remove(); sectionEl = null; }
         buimSection = null;
-        if (canvas) { canvas.remove(); canvas = null; }
-        ctx = null;
+
+        for (const el of Array.from(layers.keys())) removeLayer(el);
         const style = document.getElementById("christmas-snow-styles");
         if (style) style.remove();
 
-        flakes = [];
-        uiRects = [];
-        navRects = [];
         sprites = null;
         lastDraw = 0;
         cleared = true;
