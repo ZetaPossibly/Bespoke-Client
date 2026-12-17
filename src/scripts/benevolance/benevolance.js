@@ -115,17 +115,74 @@
             .geofs-preferences .geofs-debug-info {
                 background: none;
             }
+
+            /* In-nav Map Style picker, styled to match the nav controls. */
+            .bespoke-nav-style {
+                position: absolute;
+                top: 5px;
+                right: 12px;
+                z-index: 2;
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                height: 28px;
+                max-width: calc(100% - 132px);
+                padding: 0 8px;
+                box-sizing: border-box;
+                background-color: #000;
+                border: 1px solid #888;
+                border-radius: 15px;
+                box-shadow: 0 0 5px #000;
+                color: #fff;
+                opacity: 0.65;
+                transition: opacity 120ms;
+                pointer-events: auto;
+                backdrop-filter: blur(5px);
+            }
+            .bespoke-nav-style:hover,
+            .bespoke-nav-style:focus-within {
+                opacity: 1;
+            }
+            .bespoke-nav-style > .material-icons {
+                font-size: 16px;
+                color: #fff;
+                pointer-events: none;
+            }
+            .bespoke-nav-style select {
+                appearance: none;
+                -webkit-appearance: none;
+                min-width: 0;
+                max-width: 135px;
+                height: 26px;
+                margin: 0;
+                padding: 0 14px 0 0;
+                border: none;
+                outline: none;
+                background-color: transparent;
+                background-image: linear-gradient(45deg, transparent 50%, #fff 50%), linear-gradient(135deg, #fff 50%, transparent 50%);
+                background-position: right 5px center, right 1px center;
+                background-size: 4px 4px, 4px 4px;
+                background-repeat: no-repeat;
+                color: #fff;
+                font-family: Helvetica, Arial, sans-serif;
+                font-size: 12px;
+                line-height: 26px;
+                text-overflow: ellipsis;
+                cursor: pointer;
+            }
+            .bespoke-nav-style select option {
+                background: #000;
+                color: #fff;
+            }
         `;
 
     document.head.appendChild(style);
 
     geofs.api.map._map.options.maxZoom = 19;
     geofs.api.map._map._panes.mapPane.parentElement.style.background = "black";
-    let curStyle = benevolanceUi.get("MapStyle")
-    if (!Object.values(mapTilesets).includes(curStyle)) {
-        curStyle = null
-    }
-    change_map_tileset(curStyle || mapTilesets["CartoDB Dark"]);
+    change_map_tileset(get_selected_map_style());
+    ensure_nav_style_control();
+    sync_nav_style_control();
   }
 
   function remove_styles() {
@@ -133,6 +190,7 @@
     geofs.api.map._map._panes.mapPane.parentElement.style.background = "";
     document.getElementById("BespokeTheme")?.remove();
     geofs.version === "3.9" ? change_map_tileset(mapTilesets["GeoFS 3.9"]) : change_map_tileset(mapTilesets["GeoFS 4.0"]);
+    sync_nav_style_control();
   }
 
   let prefix = "benevolance";
@@ -153,9 +211,95 @@
     if (benevolanceUi.isEnabled) {
       geofs.api.map._map._layers["25"].setUrl(url);
     } else {
-      geofs.api.map._map._layers["25"].setUrl(mapTilesets["GeoFS"]);
+      geofs.api.map._map._layers["25"].setUrl(
+        geofs.version === "3.9" ? mapTilesets["GeoFS 3.9"] : mapTilesets["GeoFS 4.0"]
+      );
     }
   };
+
+  let navStyleControl = null;
+  let navStyleSelect = null;
+  let navStyleWaitObserver = null;
+
+  function get_selected_map_style() {
+    let curStyle = benevolanceUi.get("MapStyle");
+    if (!Object.values(mapTilesets).includes(curStyle)) {
+      curStyle = null;
+    }
+    return curStyle || mapTilesets["CartoDB Dark"];
+  }
+
+  function sync_nav_style_control() {
+    if (!navStyleControl || !navStyleSelect) return;
+    if (!benevolanceUi.isEnabled) {
+      navStyleControl.style.display = "none";
+      return;
+    }
+    navStyleControl.style.display = "";
+    const curStyle = get_selected_map_style();
+    if (navStyleSelect.value !== curStyle) navStyleSelect.value = curStyle;
+  }
+
+  function ensure_nav_style_control() {
+    if (navStyleControl && navStyleControl.isConnected) {
+      sync_nav_style_control();
+      return;
+    }
+    const mapList = document.querySelector(".geofs-map-list");
+    if (!mapList) {
+      if (!navStyleWaitObserver) {
+        navStyleWaitObserver = new MutationObserver(() => {
+          if (!document.querySelector(".geofs-map-list")) return;
+          navStyleWaitObserver.disconnect();
+          navStyleWaitObserver = null;
+          ensure_nav_style_control();
+        });
+        navStyleWaitObserver.observe(document.body, { childList: true, subtree: true });
+      }
+      return;
+    }
+
+    navStyleControl = document.createElement("div");
+    navStyleControl.id = "bespoke-nav-style";
+    navStyleControl.className = "bespoke-nav-style geofs-stopMousePropagation geofs-stopKeyboardPropagation geofs-stopKeyupPropagation";
+    navStyleControl.title = "Map Style";
+
+    const icon = document.createElement("i");
+    icon.className = "material-icons";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "layers";
+
+    navStyleSelect = document.createElement("select");
+    navStyleSelect.id = "bespoke-nav-style-select";
+    navStyleSelect.setAttribute("aria-label", "Map Style");
+    Object.entries(mapTilesets).forEach(([name, url]) => {
+      const option = document.createElement("option");
+      option.value = url;
+      option.textContent = name;
+      navStyleSelect.appendChild(option);
+    });
+    navStyleSelect.value = get_selected_map_style();
+
+    const stop = (e) => e.stopPropagation();
+    [
+      "click", "mousedown", "mouseup", "dblclick",
+      "pointerdown", "pointerup", "touchstart", "touchend",
+      "keydown", "keyup", "keypress", "wheel", "contextmenu",
+    ].forEach((evt) => navStyleControl.addEventListener(evt, stop));
+
+    navStyleSelect.addEventListener("change", (e) => {
+      e.stopPropagation();
+      const url = navStyleSelect.value;
+      if (!Object.values(mapTilesets).includes(url)) return;
+      benevolanceUi.set("MapStyle", url);
+      if (benevolanceUi.isEnabled) change_map_tileset(url);
+    });
+
+    navStyleControl.appendChild(icon);
+    navStyleControl.appendChild(navStyleSelect);
+    mapList.appendChild(navStyleControl);
+    sync_nav_style_control();
+  }
 
   benevolanceUi.on("toggle", () => {
     if (!benevolanceUi.isEnabled) {
@@ -174,6 +318,7 @@
 
   benevolanceUi.on("MapStyle:change", (tileset) => {
     if (benevolanceUi.isEnabled) geofs.api.map._map._layers["25"].setUrl(tileset);
+    sync_nav_style_control();
   });
 
   benevolanceUi.on("RemoveFoos:change", () => {
