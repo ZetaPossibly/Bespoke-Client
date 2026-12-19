@@ -11,7 +11,7 @@
 
     const NAME = "🎅 Ho Ho Ho!";
     const PREFIX = "christmasSnow:"; // localStorage keys and BUIM input ids
-    const VERSION = "2.1.0";
+    const VERSION = "2.2.0";
     const DECEMBER = 11; // Date#getMonth() is zero-based
     const RGB = { r: 0xe8, g: 0xec, b: 0xf1 }; // fixed silver #e8ecf1
 
@@ -160,15 +160,22 @@
         };
     }
 
+    // Fixed reference area (one full-height left panel), so each panel gets
+    // snow at the same density no matter which other panels are open.
+    function referenceArea() {
+        const w = Math.max(600, window.innerWidth * 0.35);
+        const h = Math.max(1, window.innerHeight - 36);
+        return w * h;
+    }
+
     function adjustParticles() {
-        let totalArea = 0;
-        for (const layer of layers.values()) totalArea += layer.w * layer.h;
         const target = Math.round(cfg.particleAmount);
+        const density = target > 0 ? target / referenceArea() : 0;
 
         for (const layer of layers.values()) {
-            const area = layer.w * layer.h;
-            const count = (totalArea > 0 && target > 0)
-                ? Math.max(1, Math.round(target * (area / totalArea)))
+            const area = Math.max(1, layer.w * layer.h);
+            const count = target > 0
+                ? Math.max(1, Math.round(density * area))
                 : 0;
             while (layer.flakes.length < count) layer.flakes.push(makeFlake(layer, true));
             if (layer.flakes.length > count) layer.flakes.length = count;
@@ -181,7 +188,7 @@
         style.id = "christmas-snow-styles";
         style.textContent = `
             .christmas-snow-layer {
-                position: absolute; inset: 0; width: 100%; height: 100%;
+                position: absolute; top: 0; left: 0; width: 100%; height: 100%;
                 pointer-events: none; z-index: -1; display: block;
             }
         `;
@@ -197,6 +204,10 @@
             h: 0,
             dpr: 1,
             flakes: [],
+            scrollX: false,
+            scrollY: false,
+            sx: 0,
+            sy: 0,
             savedPosition: null,
             savedIsolation: null,
         };
@@ -216,11 +227,56 @@
         return layer;
     }
 
+    function isScrollOverflow(value) {
+        return value === "auto" || value === "scroll" || value === "overlay";
+    }
+
+    // Keep a scroll container's canvas pinned over its visible viewport. The
+    // canvas box is always 100% of the panel's visible size, and the transform
+    // moves it with the scroll offset so scrolled content stays covered.
+    function positionLayer(layer) {
+        if (!layer.scrollX && !layer.scrollY) return;
+        const el = layer.el;
+        const sx = layer.scrollX ? el.scrollLeft : 0;
+        const sy = layer.scrollY ? el.scrollTop : 0;
+        if (sx === layer.sx && sy === layer.sy) return;
+        layer.sx = sx;
+        layer.sy = sy;
+        layer.canvas.style.transform = `translate(${sx}px, ${sy}px)`;
+    }
+
     function sizeLayer(layer) {
         if (!layer.el.isConnected) return;
-        const rect = layer.el.getBoundingClientRect();
-        const w = Math.max(1, Math.round(rect.width));
-        const h = Math.max(1, Math.round(rect.height));
+        const el = layer.el;
+        const cs = getComputedStyle(el);
+        const scrollX = isScrollOverflow(cs.overflowX);
+        const scrollY = isScrollOverflow(cs.overflowY);
+        layer.scrollX = scrollX;
+        layer.scrollY = scrollY;
+
+        if (scrollX || scrollY) {
+            // Measure content height with the canvas back at the origin, so
+            // the shifted canvas cannot keep a shrinking panel scrollable.
+            layer.canvas.style.transform = "none";
+        }
+
+        const rect = el.getBoundingClientRect();
+        const w = Math.max(1, Math.round(scrollX || scrollY ? el.clientWidth : rect.width));
+        const h = Math.max(1, Math.round(scrollX || scrollY ? el.clientHeight : rect.height));
+
+        if (scrollX || scrollY) {
+            const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+            const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+            if (el.scrollTop > maxTop) el.scrollTop = maxTop;
+            if (el.scrollLeft > maxLeft) el.scrollLeft = maxLeft;
+            layer.sx = scrollX ? el.scrollLeft : 0;
+            layer.sy = scrollY ? el.scrollTop : 0;
+            layer.canvas.style.transform = `translate(${layer.sx}px, ${layer.sy}px)`;
+        } else {
+            layer.sx = 0;
+            layer.sy = 0;
+        }
+
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         if (layer.w === w && layer.h === h && layer.dpr === dpr) return;
 
@@ -341,6 +397,7 @@
     }
 
     function drawLayer(layer, t, dt, excludeRects) {
+        positionLayer(layer);
         const ctx = layer.ctx;
         const { w, h } = layer;
         ctx.clearRect(0, 0, w, h);
