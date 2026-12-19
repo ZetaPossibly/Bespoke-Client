@@ -28,16 +28,6 @@
     z-index: 2;
     margin: -18px -12px 0;
     padding: 18px 12px 0;
-    background: transparent;
-    transition:
-        background-color 250ms ease,
-        box-shadow 250ms ease,
-        padding 300ms cubic-bezier(0.25, 1, 0.5, 1);
-}
-
-.buim-menu.is-condensed .buim-menu-header {
-    padding-top: 8px;
-    padding-bottom: 5px;
     background: rgba(5, 6, 8, 0.98);
     box-shadow: 0 6px 12px rgba(0, 0, 0, 0.45);
 }
@@ -80,48 +70,47 @@
     white-space: nowrap;
     text-shadow: none;
 }
-.buim-menu.is-condensed .buim-menu-title {
-    flex-direction: row;
-    justify-content: center;
-    gap: 6px;
-    margin: 0;
-    padding: 0 4px;
+.buim-menu-title-main {
+    display: grid;
+    perspective: 700px;
     white-space: nowrap;
 }
-.buim-menu.is-condensed .buim-menu-title-main {
-    font-size: 1rem;
-    letter-spacing: 0;
+.buim-title-word {
+    display: flex;
+    grid-area: 1 / 1;
+    justify-content: center;
+    transform-style: preserve-3d;
 }
-.buim-menu.is-condensed .buim-menu-title-sub {
-    width: auto;
-    margin-top: 0;
-    padding: 0;
-    font-size: 0.67rem;
-    letter-spacing: 0;
+.buim-title-letter {
+    display: inline-block;
+    transform-origin: center;
+    backface-visibility: hidden;
+    transition:
+        transform 700ms cubic-bezier(0.55, 0.05, 0.3, 0.95),
+        opacity 300ms ease;
+    transition-delay: calc(var(--letter-index) * 65ms);
 }
-.buim-menu-title.is-hovered .buim-menu-title-main {
-    animation: buim-title-main-flip 550ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+.buim-title-word-zeta .buim-title-letter {
+    opacity: 0;
+    transform: rotateY(90deg);
+}
+.buim-menu-title-main.is-showing-zeta .buim-title-word-bespoke .buim-title-letter {
+    opacity: 0;
+    transform: rotateY(-90deg);
+}
+.buim-menu-title-main.is-showing-zeta .buim-title-word-zeta .buim-title-letter {
+    opacity: 1;
+    transform: rotateY(0);
+}
+.buim-title-word-bespoke .buim-title-letter {
+    opacity: 1;
+    transform: rotateY(0);
+}
+.buim-menu-title-main.is-resetting .buim-title-letter {
+    transition: none;
 }
 .buim-menu-title-sub.is-cycling {
     animation: buim-title-sub-cycle 950ms ease both;
-}
-
-@keyframes buim-title-main-flip {
-    0% {
-        opacity: 0;
-        transform: perspective(300px) rotateX(-80deg) translateY(8px);
-        filter: blur(7px);
-    }
-
-    65% {
-        opacity: 1;
-        transform: perspective(300px) rotateX(8deg) translateY(0);
-        filter: blur(0);
-    }
-
-    100% {
-        transform: perspective(300px) rotateX(0);
-    }
 }
 
 @keyframes buim-title-sub-cycle {
@@ -150,20 +139,9 @@
     }
 }
 .buim-menu-subtitle {
-    max-height: 40px;
     margin: 0 0 12px;
-    overflow: hidden;
     font-style: italic;
     opacity: 0.6;
-    transition:
-        max-height 300ms ease,
-        margin 300ms ease,
-        opacity 200ms ease;
-}
-.buim-menu.is-condensed .buim-menu-subtitle {
-    max-height: 0;
-    margin-bottom: 0;
-    opacity: 0;
 }
 .buim-menu-subtitle a {
     color: inherit;

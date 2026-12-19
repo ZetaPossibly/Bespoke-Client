@@ -133,14 +133,47 @@
             let phraseIndex = 0;
             let phraseTimer = null;
 
-            function resetTitleHover() {
+            mainTitle.textContent = "";
+            for (const word of ["BESPOKE", "ZETA"]) {
+                const wordEl = document.createElement("span");
+                wordEl.className = `buim-title-word buim-title-word-${word.toLowerCase()}`;
+                wordEl.setAttribute("aria-hidden", "true");
+                [...word].forEach((letter, index) => {
+                    const letterEl = el("span", {
+                        className: "buim-title-letter",
+                        textContent: letter,
+                    });
+                    letterEl.style.setProperty("--letter-index", `${index}`);
+                    wordEl.appendChild(letterEl);
+                });
+                mainTitle.appendChild(wordEl);
+            }
+            mainTitle.setAttribute("aria-label", "BESPOKE");
+
+            function clearTitleAnimation() {
                 clearInterval(phraseTimer);
                 phraseTimer = null;
                 phraseIndex = 0;
-                title.classList.remove("is-hovered");
+                mainTitle.classList.add("is-resetting");
+                mainTitle.classList.remove("is-showing-zeta");
+                mainTitle.setAttribute("aria-label", "BESPOKE");
                 subTitle.classList.remove("is-cycling");
-                mainTitle.textContent = "BESPOKE";
                 subTitle.textContent = "CLIENT";
+                void mainTitle.offsetWidth;
+                requestAnimationFrame(() =>
+                    mainTitle.classList.remove("is-resetting"),
+                );
+            }
+
+            function animateBackToBespoke() {
+                clearInterval(phraseTimer);
+                phraseTimer = null;
+                phraseIndex = 0;
+                subTitle.classList.remove("is-cycling");
+                subTitle.textContent = "CLIENT";
+
+                mainTitle.classList.remove("is-showing-zeta");
+                mainTitle.setAttribute("aria-label", "BESPOKE");
             }
 
             function animatePhrase() {
@@ -152,46 +185,21 @@
 
             title.addEventListener("mouseenter", () => {
                 if (phraseTimer) return;
+                mainTitle.classList.remove("is-resetting");
+                mainTitle.classList.add("is-showing-zeta");
+                mainTitle.setAttribute("aria-label", "ZETA");
                 phraseIndex = 0;
-                mainTitle.textContent = "ZETA";
                 subTitle.textContent = phrases[phraseIndex];
-                title.classList.add("is-hovered");
                 subTitle.classList.add("is-cycling");
                 phraseTimer = setInterval(() => {
                     phraseIndex = (phraseIndex + 1) % phrases.length;
                     animatePhrase();
                 }, 1000);
             });
-            title.addEventListener("mouseleave", resetTitleHover);
+            title.addEventListener("mouseleave", animateBackToBespoke);
 
-            document.addEventListener("buim:menu-toggle", resetTitleHover);
-            _resetMenuHeaderHover = resetTitleHover;
-        }
-
-        function setupMenuHeaderCondensing(menu) {
-            function updateCompactHeader() {
-                menu.classList.toggle(
-                    "is-condensed",
-                    menu.scrollTop > 0 ||
-                        Boolean(menu.querySelector(".buim-section-body.open")),
-                );
-            }
-
-            menu.addEventListener("scroll", updateCompactHeader, {
-                passive: true,
-            });
-            new MutationObserver(updateCompactHeader).observe(menu, {
-                attributes: true,
-                attributeFilter: ["class"],
-                childList: true,
-                subtree: true,
-            });
-            updateCompactHeader();
-        }
-
-        function setupMenuHeader(header, menu) {
-            setupMenuTitleHover(header.querySelector(".buim-menu-title"));
-            setupMenuHeaderCondensing(menu);
+            document.addEventListener("buim:menu-toggle", clearTitleAnimation);
+            _resetMenuHeaderHover = clearTitleAnimation;
         }
 
         function bootstrapMenu() {
@@ -231,7 +239,7 @@
                 ),
             );
             _menuEl.appendChild(header);
-            setupMenuHeader(header, _menuEl);
+            setupMenuTitleHover(header.querySelector(".buim-menu-title"));
             document.body.appendChild(_menuEl);
 
             // Waits for geofs to build the bottom bar
