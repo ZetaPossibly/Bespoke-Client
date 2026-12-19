@@ -99,7 +99,7 @@
     let sprites = null;
     let lastDraw = 0, cleared = true, booted = false;
     let rafId = 0, buimPoll = 0, rectTimer = 0, resizeTimer = 0;
-    let buimSection = null, sectionEl = null;
+    let buimSection = null;
     const unsubs = [];
 
     function isDecember() { return new Date().getMonth() === DECEMBER; }
@@ -453,11 +453,12 @@
         for (const [key, value] of Object.entries(values || {})) {
             if (!ALLOWED_KEYS.has(key)) continue;
             lsSet(key, value);
-            if (key === "Enabled" && sectionEl) {
-                const cb = sectionEl.querySelector(".buim-enable-checkbox");
-                if (cb) cb.checked = value === true || value === "true";
-            } else if (buimSection) {
-                buimSection.set(key, String(value));
+            if (buimSection) {
+                if (key === "Enabled") {
+                    buimSection.setEnabled(value === true || value === "true");
+                } else {
+                    buimSection.set(key, String(value));
+                }
             }
         }
         applySettings();
@@ -480,15 +481,16 @@
         if (typeof window.BUIM !== "function") return false;
         const ui = new window.BUIM(NAME, "christmasSnow");
         ui.addSubHeading("Its Timeeeeeeeee!");
-        ui.addButton("Sparse / Subtle", () => applyPreset(PRESETS.sparse));
-        ui.addButton("Light Flurry ❄", () => applyPreset(PRESETS.light));
-        ui.addButton("Gentle Snow ❄❄", () => applyPreset(PRESETS.gentle));
-        ui.addButton("Blizzard ❄❄❄", () => applyPreset(PRESETS.blizzard));
+        ui.addButtonRow([
+            { label: "Sparse / Subtle", onClick: () => applyPreset(PRESETS.sparse) },
+            { label: "Light Flurry ❄", onClick: () => applyPreset(PRESETS.light) },
+        ]);
+        ui.addButtonRow([
+            { label: "Gentle Snow ❄❄", onClick: () => applyPreset(PRESETS.gentle) },
+            { label: "Blizzard ❄❄❄", onClick: () => applyPreset(PRESETS.blizzard) },
+        ]);
         ui.addDropdown("Flake Shape", "shape", SHAPES, "mixed");
         buimSection = ui;
-
-        const sections = document.querySelectorAll("#buim-menu .buim-section");
-        sectionEl = sections[sections.length - 1] || null;
 
         unsubs.push(ui.on("toggle", applySettings));
         unsubs.push(ui.on("shape:change", applySettings));
@@ -528,8 +530,11 @@
         window.removeEventListener("orientationchange", onResize);
 
         while (unsubs.length) unsubs.pop()();
-        if (sectionEl) { sectionEl.remove(); sectionEl = null; }
-        buimSection = null;
+        if (buimSection) {
+            const sectionElement = buimSection.getElement();
+            if (sectionElement) sectionElement.remove();
+            buimSection = null;
+        }
 
         for (const el of Array.from(layers.keys())) removeLayer(el);
         const style = document.getElementById("christmas-snow-styles");

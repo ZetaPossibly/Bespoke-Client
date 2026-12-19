@@ -27,7 +27,9 @@
                 return value;
             },
             getBool(key, defaultValue = false) {
-                return this.getOrDefault(key, defaultValue) === "true";
+                const value = this.get(key);
+                if (value === null) return defaultValue;
+                return value === "true";
             },
         };
 
@@ -81,6 +83,17 @@
                 );
             }
             return node;
+        }
+
+        function stopKeyPropagation(input) {
+            ["keydown", "keyup", "keypress"].forEach((eventType) => {
+                input.addEventListener(eventType, (e) => e.stopPropagation());
+            });
+        }
+
+        function normalizeHex(raw) {
+            const match = /^#?([0-9a-f]{6})$/i.exec(String(raw ?? "").trim());
+            return match ? "#" + match[1].toLowerCase() : null;
         }
 
         function injectStyles() {
@@ -172,7 +185,7 @@
 
         // Shortcuts are stored as "code&,ctrl&,shift&,alt&,meta".
         function formatShortcut(stored) {
-            const parts = stored.split("&,");
+            const parts = String(stored).split("&,");
             if (parts.length === 1) return parts[0]; // legacy plain-key format
             const [code, ctrl, shift, alt, meta] = parts;
             return [
@@ -197,7 +210,7 @@
         }
 
         function shortcutMatches(e, stored) {
-            const parts = stored.split("&,");
+            const parts = String(stored).split("&,");
             if (parts.length === 1)
                 return e.key === parts[0] || e.code === parts[0];
             const [code, ctrl, shift, alt, meta] = parts;
@@ -214,7 +227,9 @@
             #prefix;
             #name;
             #defaults = [];
+            #controls = new Map();
             #bodyEl = null;
+            #sectionEl = null;
             #enableCheckbox = null;
 
             constructor(name, prefix) {
@@ -232,6 +247,19 @@
 
             #key(lsName) {
                 return this.#prefix + ":" + lsName;
+            }
+
+            #register(key, defaultValue, sync) {
+                this.#defaults.push({
+                    key,
+                    defaultValue: String(defaultValue),
+                });
+                this.#controls.set(key, sync);
+            }
+
+            #syncControl(key, value) {
+                const sync = this.#controls.get(key);
+                if (sync) sync(String(value));
             }
 
             #buildSection() {
@@ -284,7 +312,7 @@
 
                 this.#bodyEl.appendChild(resetBtn);
 
-                const section = el(
+                this.#sectionEl = el(
                     "div",
                     { className: "buim-section" },
                     header,
@@ -296,27 +324,33 @@
                     arrow.textContent = open ? "▾" : "▸";
                 });
 
-                _menuEl.appendChild(section);
+                _menuEl.appendChild(this.#sectionEl);
             }
 
-            // The reset button always stays last.
-            #appendToBody(node) {
-                const resetBtn = this.#bodyEl.querySelector(".buim-btn-reset");
-                this.#bodyEl.insertBefore(node, resetBtn);
+            // The reset button always stays last in the section body.
+            #appendRow(container, node) {
+                if (container === this.#bodyEl) {
+                    const resetBtn = this.#bodyEl.querySelector(".buim-btn-reset");
+                    this.#bodyEl.insertBefore(node, resetBtn);
+                } else {
+                    container.appendChild(node);
+                }
+            }
+
+            #labelRow(description, control, key) {
+                const label = el(
+                    "label",
+                    key ? { className: "buim-label", htmlFor: key } : { className: "buim-label" },
+                    description,
+                );
+                return el("div", { className: "buim-row" }, label, control);
             }
 
             #resetDefaults() {
                 for (const { key, defaultValue } of this.#defaults) {
                     Store.set(key, defaultValue);
-                    const elem = document.getElementById(key);
-                    if (!elem) continue;
-                    if (elem.type === "checkbox") {
-                        elem.checked =
-                            defaultValue === "true" || defaultValue === true;
-                    } else {
-                        elem.value = defaultValue;
-                    }
-                    _emitter.emit(`${elem.id}:change`);
+                    this.#syncControl(key, defaultValue);
+                    _emitter.emit(`${key}:change`, defaultValue);
                 }
                 _emitter.emit(`${this.#prefix}:reset`);
 
@@ -340,14 +374,9 @@
                 _emitter.emit(`${this.#prefix}:${event}`, data);
             }
 
-            addItem(description, lsName, type = "text", defaultValue = "") {
+            #addItemTo(container, description, lsName, type = "text", defaultValue = "") {
                 const key = this.#key(lsName);
                 const stored = Store.getOrDefault(key, defaultValue);
-
-                this.#defaults.push({
-                    key,
-                    defaultValue: String(defaultValue),
-                });
 
                 const input = el("input", {
                     id: key,
@@ -356,19 +385,21 @@
                         type === "checkbox" ? "buim-checkbox" : "buim-input",
                 });
 
-                if (type !== "checkbox") {
-                    ["keydown", "keyup", "keypress"].forEach((eventType) => {
-                        input.addEventListener(eventType, (e) =>
-                            e.stopPropagation(),
-                        );
-                    });
-                }
+                if (type !== "checkbox") stopKeyPropagation(input);
 
                 if (type === "checkbox") {
-                    input.checked = stored === "true";
+                    input.checked = stored === "true" || stored === true;
                 } else {
                     input.value = stored;
                 }
+
+                this.#register(key, defaultValue, (value) => {
+                    if (type === "checkbox") {
+                        input.checked = value === "true" || value === true;
+                    } else {
+                        input.value = value;
+                    }
+                });
 
                 input.addEventListener("change", () => {
                     const value =
@@ -377,28 +408,30 @@
                     _emitter.emit(`${key}:change`, value);
                 });
 
-                const label = el(
-                    "label",
-                    { className: "buim-label", htmlFor: key },
-                    description,
+                this.#appendRow(
+                    container,
+                    this.#labelRow(description, input, key),
                 );
-                const row = el("div", { className: "buim-row" }, label, input);
-                this.#appendToBody(row);
+            }
+
+            addItem(description, lsName, type = "text", defaultValue = "") {
+                this.#addItemTo(
+                    this.#bodyEl,
+                    description,
+                    lsName,
+                    type,
+                    defaultValue,
+                );
                 return this;
             }
 
-            addDropdown(description, lsName, options, defaultValue) {
+            #addDropdownTo(container, description, lsName, options, defaultValue) {
                 const key = this.#key(lsName);
                 const firstVal = Object.values(options)[0] ?? "";
                 const stored = Store.getOrDefault(
                     key,
                     defaultValue ?? firstVal,
                 );
-
-                this.#defaults.push({
-                    key,
-                    defaultValue: String(defaultValue ?? firstVal),
-                });
 
                 const select = el("select", {
                     id: key,
@@ -409,51 +442,108 @@
                 }
                 select.value = stored;
 
+                this.#register(key, defaultValue ?? firstVal, (value) => {
+                    select.value = value;
+                });
+
                 select.addEventListener("change", () => {
                     Store.set(key, select.value);
                     _emitter.emit(`${key}:change`, select.value);
                 });
 
-                const label = el(
-                    "label",
-                    { className: "buim-label", htmlFor: key },
-                    description,
+                this.#appendRow(
+                    container,
+                    this.#labelRow(description, select, key),
                 );
-                const row = el("div", { className: "buim-row" }, label, select);
-                this.#appendToBody(row);
+            }
+
+            addDropdown(description, lsName, options, defaultValue) {
+                this.#addDropdownTo(
+                    this.#bodyEl,
+                    description,
+                    lsName,
+                    options,
+                    defaultValue,
+                );
                 return this;
             }
 
-            addButton(label, onClick) {
+            #addButtonTo(container, label, onClick) {
                 const btn = el("button", {
                     className: "buim-btn",
                     textContent: label,
                 });
-                btn.addEventListener("click", onClick);
+                if (typeof onClick === "function") {
+                    btn.addEventListener("click", onClick);
+                }
                 const row = el("div", { className: "buim-row" }, btn);
-                this.#appendToBody(row);
+                this.#appendRow(container, row);
+            }
+
+            addButton(label, onClick) {
+                this.#addButtonTo(this.#bodyEl, label, onClick);
                 return this;
             }
 
-            addSubHeading(text) {
-                const subheading = el(`label`, {
+            addButtonRow(buttons = []) {
+                this.#addButtonRowTo(this.#bodyEl, buttons);
+                return this;
+            }
+
+            #addButtonRowTo(container, buttons = []) {
+                const row = el("div", {
+                    className: "buim-row buim-button-row",
+                });
+                for (const button of buttons) {
+                    if (!button) continue;
+                    const btn = el("button", {
+                        className: "buim-btn",
+                        textContent: button.label ?? "",
+                    });
+                    if (button.title) btn.title = button.title;
+                    if (typeof button.onClick === "function") {
+                        btn.addEventListener("click", button.onClick);
+                    }
+                    row.appendChild(btn);
+                }
+                if (row.childElementCount) {
+                    this.#appendRow(container, row);
+                }
+            }
+
+            #addSubHeadingTo(container, text) {
+                const subheading = el("label", {
                     textContent: text,
                     className: "buim-header",
                 });
                 const row = el("div", { className: "buim-row" }, subheading);
-                this.#appendToBody(row);
+                this.#appendRow(container, row);
+            }
+
+            addSubHeading(text) {
+                this.#addSubHeadingTo(this.#bodyEl, text);
                 return this;
             }
 
-            addShortcut(description, lsName, defaultValue, onKeyDown, onKeyUp) {
+            #addShortcutTo(
+                container,
+                description,
+                lsName,
+                defaultValue,
+                onKeyDown,
+                onKeyUp,
+            ) {
                 const key = this.#key(lsName);
                 const stored = Store.getOrDefault(key, defaultValue);
-                this.#defaults.push({ key, defaultValue });
 
                 const btn = el("button", {
                     id: key,
                     className: "buim-shortcut-btn",
                     textContent: formatShortcut(stored),
+                });
+
+                this.#register(key, defaultValue, (value) => {
+                    btn.textContent = formatShortcut(value);
                 });
 
                 // Click starts listening for a new key
@@ -469,6 +559,7 @@
                         Store.set(key, encoded);
                         btn.textContent = formatShortcut(encoded);
                         btn.classList.remove("listening");
+                        _emitter.emit(`${key}:change`, encoded);
                     };
                     document.addEventListener("keyup", capture, {
                         capture: true,
@@ -477,6 +568,7 @@
                 });
 
                 document.addEventListener("keydown", (e) => {
+                    if (btn.classList.contains("listening")) return;
                     const target = e.target;
                     const isTyping =
                         target.tagName === "INPUT" ||
@@ -486,7 +578,7 @@
                     if (isTyping || !this.isEnabled) return;
                     if (!shortcutMatches(e, Store.get(key) ?? defaultValue)) return;
                     if (e.repeat) return;
-                    onKeyDown(e);
+                    if (typeof onKeyDown === "function") onKeyDown(e);
                     e.preventDefault();
                     e.stopPropagation();
                 });
@@ -497,33 +589,329 @@
                     });
                 }
 
-                const label = el(
-                    "label",
-                    { className: "buim-label" },
-                    description,
+                this.#appendRow(
+                    container,
+                    this.#labelRow(description, btn),
                 );
-                const row = el("div", { className: "buim-row" }, label, btn);
-                this.#appendToBody(row);
+            }
+
+            addShortcut(description, lsName, defaultValue, onKeyDown, onKeyUp) {
+                this.#addShortcutTo(
+                    this.#bodyEl,
+                    description,
+                    lsName,
+                    defaultValue,
+                    onKeyDown,
+                    onKeyUp,
+                );
                 return this;
+            }
+
+            #addSliderTo(
+                container,
+                description,
+                lsName,
+                {
+                    min = 0,
+                    max = 100,
+                    step = 1,
+                    defaultValue,
+                    unit = "",
+                    format,
+                } = {},
+            ) {
+                const key = this.#key(lsName);
+                const fallback = defaultValue ?? min;
+                const stored = Store.getOrDefault(key, fallback);
+
+                const parse = (raw) => {
+                    const n = parseFloat(raw);
+                    if (!Number.isFinite(n)) return fallback;
+                    return Math.min(max, Math.max(min, n));
+                };
+
+                const initial = parse(stored);
+                if (String(initial) !== stored) Store.set(key, initial);
+
+                const fmt =
+                    typeof format === "function"
+                        ? format
+                        : (value) => `${value}${unit}`;
+
+                const input = el("input", {
+                    id: key,
+                    type: "range",
+                    className: "buim-range",
+                });
+                input.min = String(min);
+                input.max = String(max);
+                input.step = String(step);
+                input.value = String(initial);
+                stopKeyPropagation(input);
+
+                const readout = el("span", {
+                    className: "buim-range-value",
+                    textContent: fmt(initial),
+                });
+
+                const control = el(
+                    "div",
+                    { className: "buim-slider-control" },
+                    input,
+                    readout,
+                );
+
+                const render = (value) => {
+                    const n = parse(value);
+                    input.value = String(n);
+                    readout.textContent = fmt(n);
+                };
+
+                this.#register(key, fallback, render);
+
+                // Dragging updates the readout and stored value live; the
+                // change event fires once on release, like other inputs.
+                input.addEventListener("input", () => {
+                    const value = parse(input.value);
+                    Store.set(key, value);
+                    readout.textContent = fmt(value);
+                });
+                input.addEventListener("change", () => {
+                    const value = parse(input.value);
+                    Store.set(key, value);
+                    readout.textContent = fmt(value);
+                    _emitter.emit(`${key}:change`, String(value));
+                });
+
+                this.#appendRow(
+                    container,
+                    this.#labelRow(description, control, key),
+                );
+            }
+
+            addSlider(description, lsName, options) {
+                this.#addSliderTo(this.#bodyEl, description, lsName, options);
+                return this;
+            }
+
+            #addColorTo(container, description, lsName, defaultValue = "#ffffff") {
+                const key = this.#key(lsName);
+                const fallback = normalizeHex(defaultValue) ?? "#ffffff";
+                const stored = Store.getOrDefault(key, fallback);
+                const initial = normalizeHex(stored) ?? fallback;
+                if (stored !== initial) Store.set(key, initial);
+
+                const input = el("input", {
+                    id: key,
+                    type: "color",
+                    className: "buim-color",
+                });
+                input.value = initial;
+                stopKeyPropagation(input);
+
+                const valueEl = el("span", {
+                    className: "buim-color-value",
+                    textContent: initial,
+                });
+
+                const control = el(
+                    "div",
+                    { className: "buim-color-control" },
+                    input,
+                    valueEl,
+                );
+
+                let lastHex = initial;
+                this.#register(key, fallback, (value) => {
+                    const hex = normalizeHex(value) ?? fallback;
+                    input.value = hex;
+                    valueEl.textContent = hex;
+                    lastHex = hex;
+                });
+
+                const emitValue = () => {
+                    const hex = normalizeHex(input.value) ?? fallback;
+                    input.value = hex;
+                    valueEl.textContent = hex;
+                    if (hex === lastHex) return;
+                    lastHex = hex;
+                    Store.set(key, hex);
+                    _emitter.emit(`${key}:change`, hex);
+                };
+                input.addEventListener("input", emitValue);
+                input.addEventListener("change", emitValue);
+
+                this.#appendRow(
+                    container,
+                    this.#labelRow(description, control, key),
+                );
+            }
+
+            addColor(description, lsName, defaultValue = "#ffffff") {
+                this.#addColorTo(this.#bodyEl, description, lsName, defaultValue);
+                return this;
+            }
+
+            addCollapsible(title, { open = false } = {}) {
+                const arrow = el("span", {
+                    className: "buim-group-arrow",
+                    textContent: open ? "▾" : "▸",
+                });
+                const header = el(
+                    "div",
+                    { className: "buim-group-header" },
+                    arrow,
+                    el("span", {
+                        className: "buim-group-title",
+                        textContent: title,
+                    }),
+                );
+                const groupBody = el("div", {
+                    className: "buim-group-body" + (open ? " open" : ""),
+                });
+                const groupEl = el(
+                    "div",
+                    { className: "buim-group" },
+                    header,
+                    groupBody,
+                );
+
+                header.addEventListener("click", () => {
+                    const isOpen = groupBody.classList.toggle("open");
+                    arrow.textContent = isOpen ? "▾" : "▸";
+                });
+
+                this.#appendRow(this.#bodyEl, groupEl);
+
+                const section = this;
+                const group = {
+                    addItem(description, lsName, type, defaultValue) {
+                        section.#addItemTo(
+                            groupBody,
+                            description,
+                            lsName,
+                            type,
+                            defaultValue,
+                        );
+                        return group;
+                    },
+                    addDropdown(description, lsName, options, defaultValue) {
+                        section.#addDropdownTo(
+                            groupBody,
+                            description,
+                            lsName,
+                            options,
+                            defaultValue,
+                        );
+                        return group;
+                    },
+                    addButton(label, onClick) {
+                        section.#addButtonTo(groupBody, label, onClick);
+                        return group;
+                    },
+                    addButtonRow(buttons) {
+                        section.#addButtonRowTo(groupBody, buttons);
+                        return group;
+                    },
+                    addSubHeading(text) {
+                        section.#addSubHeadingTo(groupBody, text);
+                        return group;
+                    },
+                    addShortcut(
+                        description,
+                        lsName,
+                        defaultValue,
+                        onKeyDown,
+                        onKeyUp,
+                    ) {
+                        section.#addShortcutTo(
+                            groupBody,
+                            description,
+                            lsName,
+                            defaultValue,
+                            onKeyDown,
+                            onKeyUp,
+                        );
+                        return group;
+                    },
+                    addSlider(description, lsName, options) {
+                        section.#addSliderTo(
+                            groupBody,
+                            description,
+                            lsName,
+                            options,
+                        );
+                        return group;
+                    },
+                    addColor(description, lsName, defaultValue) {
+                        section.#addColorTo(
+                            groupBody,
+                            description,
+                            lsName,
+                            defaultValue,
+                        );
+                        return group;
+                    },
+                    on(event, fn) {
+                        return section.on(event, fn);
+                    },
+                    emit(event, data) {
+                        section.emit(event, data);
+                    },
+                    get(lsName) {
+                        return section.get(lsName);
+                    },
+                    getBool(lsName, fallback) {
+                        return section.getBool(lsName, fallback);
+                    },
+                    getNumber(lsName, fallback) {
+                        return section.getNumber(lsName, fallback);
+                    },
+                    set(lsName, value) {
+                        section.set(lsName, value);
+                        return group;
+                    },
+                    get isEnabled() {
+                        return section.isEnabled;
+                    },
+                    getElement() {
+                        return groupEl;
+                    },
+                };
+                return group;
             }
 
             get(lsName) {
                 return Store.get(this.#key(lsName));
             }
 
-            getBool(lsName) {
-                return Store.getBool(this.#key(lsName));
+            getBool(lsName, fallback = false) {
+                return Store.getBool(this.#key(lsName), fallback);
             }
 
-            // Also syncs the input element, if one exists for this key.
+            getNumber(lsName, fallback = 0) {
+                const n = parseFloat(this.get(lsName));
+                return Number.isFinite(n) ? n : fallback;
+            }
+
+            // Also syncs the control element, if one exists for this key.
             set(lsName, value) {
                 const key = this.#key(lsName);
                 Store.set(key, value);
-                const elem = document.getElementById(key);
-                if (!elem) return;
-                if (elem.type === "checkbox")
-                    elem.checked = value === "true" || value === true;
-                else elem.value = value;
+                this.#syncControl(key, value);
+                return this;
+            }
+
+            setEnabled(enabled) {
+                const value = !!enabled;
+                Store.set(this.#key("Enabled"), value);
+                this.#enableCheckbox.checked = value;
+                _emitter.emit(`${this.#prefix}:toggle`, value);
+                return this;
+            }
+
+            getElement() {
+                return this.#sectionEl;
             }
 
             get isEnabled() {

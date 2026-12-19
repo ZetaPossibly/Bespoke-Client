@@ -63,8 +63,8 @@
         window.BespokeUtilities.section = section;
 
         for (const utility of utilities) {
-            section.addSubHeading(utility.name || utility.id);
-            callUtility(utility, "init", section);
+            const group = section.addCollapsible(utility.name || utility.id, { open: false });
+            callUtility(utility, "init", group);
         }
 
         // The section checkbox covers every utility. Each utility also checks

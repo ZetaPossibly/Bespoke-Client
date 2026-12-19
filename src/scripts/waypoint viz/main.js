@@ -10,16 +10,16 @@
       showPath: vizUi.getBool("showPath"),
       showHeadingArrows: vizUi.getBool("showHeadingArrows"),
       labelShowBackground: vizUi.getBool("labelShowBackground"),
-      pointOutlineWidth: parseFloat(vizUi.get("pointOutlineWidth")) || 1,
+      pointOutlineWidth: vizUi.getNumber("pointOutlineWidth", 1),
 
       pathColorMode: vizUi.get("pathColorMode"),
       pathStyle: vizUi.get("pathStyle"),
-      pathWidth: parseFloat(vizUi.get("pathWidth")) || 3,
-      pathAlpha: parseFloat(vizUi.get("pathAlpha")) || 0.8,
+      pathWidth: vizUi.getNumber("pathWidth", 3),
+      pathAlpha: vizUi.getNumber("pathAlpha", 0.8),
       pathClampToGround: vizUi.getBool("pathClampToGround"),
 
       heightReference: vizUi.get("heightReference"),
-      terrainOffsetMeters: parseFloat(vizUi.get("terrainOffsetMeters")) || 10,
+      terrainOffsetMeters: vizUi.getNumber("terrainOffsetMeters", 10),
     };
   }
 
@@ -43,17 +43,23 @@
 
     const vizUi = new window.BUIM("Waypoint Visualizer", "wpviz");
 
-    vizUi
-      .addSubHeading("Display Controls")
+    const displayGroup = vizUi.addCollapsible("Display Controls", { open: true });
+    displayGroup
       .addItem("Show Waypoint Points", "showPoints", "checkbox", true)
       .addItem("Show Waypoint Labels", "showLabels", "checkbox", true)
       .addItem("Show Flight Path", "showPath", "checkbox", true)
       .addItem("Show Heading Arrows", "showHeadingArrows", "checkbox", false)
       .addItem("Label Background", "labelShowBackground", "checkbox", true)
-      .addItem("Point Outline Width", "pointOutlineWidth", "number", 1);
+      .addSlider("Point Outline Width", "pointOutlineWidth", {
+        min: 0.5,
+        max: 5,
+        step: 0.5,
+        defaultValue: 1,
+        unit: "px",
+      });
 
-    vizUi
-      .addSubHeading("Path Settings")
+    const pathGroup = vizUi.addCollapsible("Path Settings", { open: true });
+    pathGroup
       .addDropdown(
         "Path Color Mode",
         "pathColorMode",
@@ -72,12 +78,24 @@
         },
         "solid",
       )
-      .addItem("Path Width (px)", "pathWidth", "number", 3)
-      .addItem("Path Opacity (0-1)", "pathAlpha", "number", 0.8)
+      .addSlider("Path Width", "pathWidth", {
+        min: 1,
+        max: 10,
+        step: 1,
+        defaultValue: 3,
+        unit: "px",
+      })
+      .addSlider("Path Opacity", "pathAlpha", {
+        min: 0,
+        max: 1,
+        step: 0.05,
+        defaultValue: 0.8,
+        format: (v) => v.toFixed(2),
+      })
       .addItem("Clamp Path to Ground", "pathClampToGround", "checkbox", false);
 
-    vizUi
-      .addSubHeading("Altitude & Elevation")
+    const altitudeGroup = vizUi.addCollapsible("Altitude & Elevation", { open: true });
+    altitudeGroup
       .addDropdown(
         "Height Reference",
         "heightReference",
@@ -88,22 +106,34 @@
         },
         "absolute",
       )
-      .addItem("Terrain Offset (m)", "terrainOffsetMeters", "number", 10)
-
-    vizUi
-      .addSubHeading("Sync Settings")
-      .addItem("Auto Sync Route", "autoSync", "checkbox", true)
-
-    vizUi
-      .addSubHeading("Actions")
-      .addButton("Zoom to Route", () => {
-        if (window.viz) {geofs.camera.set(4); window.viz.zoomTo(2.0);} // set to free cam then move
-      })
-      .addButton("Force Refresh Waypoints", () => {
-        if (window.viz) {
-          window.viz.setWaypoints(GeoFSWaypointVisualizer.getFlightPlanWaypoints());
-        }
+      .addSlider("Terrain Offset", "terrainOffsetMeters", {
+        min: 0,
+        max: 100,
+        step: 1,
+        defaultValue: 10,
+        unit: "m",
       });
+
+    const syncGroup = vizUi.addCollapsible("Sync Settings", { open: true });
+    syncGroup.addItem("Auto Sync Route", "autoSync", "checkbox", true);
+
+    const actionsGroup = vizUi.addCollapsible("Actions", { open: true });
+    actionsGroup.addButtonRow([
+      {
+        label: "Zoom to Route",
+        onClick: () => {
+          if (window.viz) {geofs.camera.set(4); window.viz.zoomTo(2.0);} // set to free cam then move
+        },
+      },
+      {
+        label: "Force Refresh Waypoints",
+        onClick: () => {
+          if (window.viz) {
+            window.viz.setWaypoints(GeoFSWaypointVisualizer.getFlightPlanWaypoints());
+          }
+        },
+      },
+    ]);
 
     GeoFSWaypointVisualizer.fromGeoFS().then((viz) => {
       window.viz = viz;

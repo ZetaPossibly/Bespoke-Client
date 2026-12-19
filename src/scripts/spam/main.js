@@ -10,23 +10,19 @@
         _customDuration: 0
     }
 
-    const spamColors = {
-        "Green": "#00ff00",
-        "Blue": "#0000ff",
-        "Red": "#ff0000",
-        "Purple": "#6f00ff",
-        "Orange": "#ff7f00",
-        "Yellow": "#ffff00",
-        "Cyan": "#00ffff"
-    }
-
     const spamUi = new window.BUIM("Private Spam", "spam");
 
     spamUi
         .addSubHeading("Send 'Start spam 10' in chat to start a 10second spam set. And 'Stop spam' to stop the current set.")
-        .addItem("Default Set Duration(seconds)", "duration", "number", 30)
+        .addSlider("Default Set Duration (seconds)", "duration", {
+            min: 5,
+            max: 120,
+            step: 5,
+            defaultValue: 30,
+            unit: "s",
+        })
         .addItem("Show Notice", "notice", "checkbox", true)
-        .addDropdown("Spam Color", "color", spamColors, spamColors["Purple"])
+        .addColor("Spam Color", "color", "#6f00ff")
 
     let spamming = false
 
@@ -39,7 +35,7 @@
         vals.time = 1
         vals.rate = 0
         if (spamUi.getBool("notice")) alert("Spam Mode Enabled, Time will begin counting when you send your first message. You can disable this NOTICE in the settings. Your messages sent will no longer be sent over Multiplayer and are not visible to others. You can always stop the current set prematurely with the message 'stop set'. View your stats in the HUD panel!");
-        ui.chat.$container.prepend('<div class="geofs-chat-message" style="text-align: center;"> <b class="label" style="color: ' + spamColors[spamUi.get("color")] + ';">--SPAM STARTED FOR ' + duration + ' SECONDS --</b> (configure default in settings)</div>')
+        ui.chat.$container.prepend('<div class="geofs-chat-message" style="text-align: center;"> <b class="label" style="color: ' + spamUi.get("color") + ';">--SPAM STARTED FOR ' + duration + ' SECONDS --</b> (configure default in settings)</div>')
     }
 
     let stopSpam = function () {
@@ -47,7 +43,7 @@
         if (document.activeElement.id === "chatInput") ui.chat.hideInput()
         spamming = false
         vals.time = 0
-        ui.chat.$container.prepend('<div class="geofs-chat-message" style="text-align: center;"> <b class="label" style"color: ' + spamColors[spamUi.get("color")] + ';">--END SPAM--</b></div>')
+        ui.chat.$container.prepend('<div class="geofs-chat-message" style="text-align: center;"> <b class="label" style"color: ' + spamUi.get("color") + ';">--END SPAM--</b></div>')
     }
 
     const panelInstance = window.createHudPanel({
@@ -80,10 +76,10 @@
             fields.wpm.setValue(`${Math.round(vals.wpm)}`);
             fields.missles.setValue(`${Math.round(vals.missiles)}`);
             
-            fields.time.setValue(`${Math.round(vals.time)}/${vals._customDuration || parseInt(spamUi.get("duration"))}s`);
+            fields.time.setValue(`${Math.round(vals.time)}/${vals._customDuration || spamUi.getNumber("duration", 30)}s`);
             fields.rate.setValue(`${Math.round(vals.rate)}/min`);
             
-            if (vals.time >= (vals._customDuration || parseInt(spamUi.get("duration")))) {
+            if (vals.time >= (vals._customDuration || spamUi.getNumber("duration", 30))) {
                 vals._customDuration = 0
                 stopSpam()
             }
@@ -106,7 +102,7 @@
         if (!spamming) {
             if (e.toLowerCase().startsWith("start spam")) {
                 panelInstance.create()
-                const duration = parseInt(e.split(" ")[2]) || parseInt(spamUi.get("duration"));
+                const duration = parseInt(e.split(" ")[2]) || spamUi.getNumber("duration", 30);
                 vals._startTime = 1
                 vals._customDuration = duration
                 startSpam(duration);
@@ -133,6 +129,6 @@
             vals.missiles++
         }
 
-        ui.chat.$container.prepend('<div class="geofs-chat-message" style="text-align: right;">  <i style="color: ' + spamColors[spamUi.get("color")] + ';">' + e + '<b class="label"> -SPAM</b></i>  </div>')
+        ui.chat.$container.prepend('<div class="geofs-chat-message" style="text-align: right;">  <i style="color: ' + spamUi.get("color") + ';">' + e + '<b class="label"> -SPAM</b></i>  </div>')
     }
 })()

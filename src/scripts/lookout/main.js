@@ -72,34 +72,55 @@
     };
 
     const lookoutUi = new window.BUIM("Lookout", "lookout")
-        .addItem(
-            "Rotational Sensitivity",
-            "RotationalSensitivity",
-            "number",
-            200,
-        )
-        .addItem(
-            "Positional Sensitivity",
-            "PositionalSensitivity",
-            "number",
-            0.5,
-        )
+        .addSlider("Rotational Sensitivity", "RotationalSensitivity", {
+            min: 50,
+            max: 500,
+            step: 10,
+            defaultValue: 200,
+        })
+        .addSlider("Positional Sensitivity", "PositionalSensitivity", {
+            min: 0,
+            max: 2,
+            step: 0.05,
+            defaultValue: 0.5,
+        })
         .addButton("Calibrate Positional", () => {
             positionalAxes.forEach((axis) => {
                 setTimeout(() => {axis.calibrate()}, 1000)
             })
         })
-        .addItem("Snappiness", "snappiness", "number", 10)
-        .addItem("Angle Hold Radius", "deadzone", "number", 10)
-        .addSubHeading("Level Horizon Assist")
+        .addSlider("Snappiness", "snappiness", {
+            min: 1,
+            max: 50,
+            step: 1,
+            defaultValue: 10,
+        })
+        .addSlider("Angle Hold Radius", "deadzone", {
+            min: 0,
+            max: 50,
+            step: 1,
+            defaultValue: 10,
+        });
+
+    const levelHorizonUi = lookoutUi.addCollapsible(
+        "Level Horizon Assist",
+        { open: false },
+    );
+    levelHorizonUi
         .addItem("Enabled", "LHEnabled", "checkbox", true)
-        .addItem("Max Angle", "LHAngle", "number", 45)
+        .addSlider("Max Angle", "LHAngle", {
+            min: 0,
+            max: 90,
+            step: 1,
+            defaultValue: 45,
+            unit: "°",
+        });
 
     let update_settings = function () {
-        const smoothSpeed = parseFloat(lookoutUi.get("snappiness")) || 15;
-        const deadzone = parseFloat(lookoutUi.get("deadzone")) || 0;
-        const rotSens = parseFloat(lookoutUi.get("RotationalSensitivity"));
-        const posSens = parseFloat(lookoutUi.get("PositionalSensitivity"));
+        const smoothSpeed = lookoutUi.getNumber("snappiness", 15);
+        const deadzone = lookoutUi.getNumber("deadzone", 0);
+        const rotSens = lookoutUi.getNumber("RotationalSensitivity", 200);
+        const posSens = lookoutUi.getNumber("PositionalSensitivity", 0.5);
 
         rotationalAxes.forEach((axis) => {
             axis.speed = smoothSpeed;
@@ -114,6 +135,13 @@
     };
 
     update_settings();
+
+    [
+        "RotationalSensitivity",
+        "PositionalSensitivity",
+        "snappiness",
+        "deadzone",
+    ].forEach((key) => lookoutUi.on(`${key}:change`, update_settings));
 
     lookoutUi.on("toggle", () => {
         if (geofs.camera.currentModeName == "cockpit") {
@@ -140,7 +168,7 @@
             return 0;
         }
 
-        const maxLHAngle = parseFloat(lookoutUi.get("LHAngle")) || 45;
+        const maxLHAngle = lookoutUi.getNumber("LHAngle", 45);
         // keep angle same to prevent wierd roll things
         const headOverrideAngle = maxLHAngle // parseFloat(lookoutUi.get("LHHeadRoll")) || 45;
 
@@ -256,7 +284,6 @@
             applyTransformsToCamera();
     });
 
-    setInterval(update_settings, 1000);
     let processing_listener;
     const init = function () {
         let hasInit = false;

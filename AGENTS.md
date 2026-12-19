@@ -21,12 +21,21 @@ Read `README.md` and `LICENCE` first.
     Manager): floating settings menu. `new window.BUIM(name, prefix)` creates
     a toggleable section. Persists every setting in `localStorage` as
     `prefix:key`. Provides `addItem`, `addDropdown`, `addButton`,
-    `addSubHeading`, `addShortcut`, `get`, `getBool`, `set`, `isEnabled`,
-    `on(event, fn)`, `emit(event, data)`. Emits `${prefix}:toggle`,
-    `${prefix}:reset`, and `${prefix}:${lsName}:change`. The reset button
-    clears all `prefix:*` keys and reloads the page.
-  - `buim/panel.js` — `window.createHudPanel({ fields, onUpdate, interval,
-    cssText })`: simple fixed HUD panel with `create()` / `destroy()`.
+    `addButtonRow`, `addSubHeading`, `addShortcut`, `addSlider`, `addColor`,
+    `addCollapsible`, `get`, `getBool`, `getNumber`, `set`, `setEnabled`,
+    `getElement`, `isEnabled`, `on(event, fn)`, `emit(event, data)`.
+    `addSlider(desc, lsName, { min, max, step, defaultValue, unit, format })`
+    stores numbers; `addColor(desc, lsName, defaultHex)` stores `#rrggbb`;
+    `addButtonRow([{ label, onClick }])` puts buttons in one row;
+    `addCollapsible(title, { open })` returns a group handle with the same
+    chainable `add*` methods and delegated `get*`/`on`/`set`/`isEnabled`.
+    Emits `${prefix}:toggle`, `${prefix}:reset`, and
+    `${prefix}:${lsName}:change`. The reset button clears all `prefix:*`
+    keys and reloads the page.
+  - `buim/panel.js` — `window.createHudPanel({ fields, title, items,
+    collapsible, startCollapsed, clickToFade, onUpdate, interval, cssText })`:
+    fixed HUD panel with `create()` / `destroy()`, optional title bar with a
+    collapse toggle and static list items.
   - `dt/dt.js` — sets `window.gameDeltaTime` from the Cesium clock.
   - `silk/main.js` — `window.Silk`: frame-rate independent value smoother
     (`setTarget`, `calibrate`, `setEnabled`, `update`, `get`).
@@ -106,10 +115,10 @@ the process is cold. This does **not** mean MrWade is unavailable.
 - **Call MrWade directly first.** Do not use `search_mcp_tools` as a
   health check, and do not fall back to raw file searches before trying
   `call_mcp_tool`. Calling a MrWade tool directly (for example
-  `get_game_map`) starts or attaches the server. Tool discovery usually
-  reports all 7 tools after that.
+  `get_game_map`) starts or attaches the server.   Tool discovery usually
+  reports all 9 tools after that.
 - If a direct call fails, reconnect/enable MrWade in the Freebuff desktop
-  MCP settings and check that it lists 7 tools. Keep the server command
+  MCP settings and check that it lists 9 tools. Keep the server command
   as `node` with arg
   `/Users/sumi/Documents/Programming/MrWade/mcp-server.mjs` and `cwd`
   `/Users/sumi/Documents/Programming/MrWade`.
@@ -121,24 +130,38 @@ the process is cold. This does **not** mean MrWade is unavailable.
 
 1. `get_game_map` — start here. Returns the top-level compressed TypeScript
    map (`geofs`, `ui`, `instruments`, client globals), the captured client
-   files, and auto-discovered client globals.
+   files, auto-discovered client globals, and the compact UI skeleton map
+   for `_geofs.html` / `_geofs.css`.
 2. `inspect_schema(path, max_depth)` — expand a dot-path such as
    `geofs.camera` or `geofs.aircraft.instance`. Gives exact property names,
    types, and `@loc` source lines. Use it to confirm every property you
    read or mutate.
-3. `find_references(symbol, kind)` — find `read` / `write` / `call` sites
+3. `inspect_dom(selector, depth, limit)` — expand a CSS selector or keyword
+   into a line-numbered DOM subtree from `_geofs.html` (e.g. `.geofs-ui-top`,
+   `#chatInput`, `button[data-toggle-panel]`). Shows attributes, text, CSS
+   match count, and child counts. Use it before reading HTML line by line.
+4. `inspect_css(selector, property?, limit?)` — find CSS rules by selector,
+   class, id, tag, at-rule, property, or keyword across `_geofs.css` and
+   inline `<style>` blocks in `_geofs.html`. Returns file/line ranges,
+   at-rule context and declarations. Use it before reading CSS line by line.
+5. `find_references(symbol, kind)` — find `read` / `write` / `call` sites
    across both the game and the custom client. Client matches are listed
-   first. Use this before patching any method or property:
+   first. For a class or id (e.g. `.geofs-ui-bottom`) it also lists matching
+   HTML elements and CSS rules. Use this before patching any method or
+   property:
    - Check client matches so you do not overwrite an existing Bespoke hook.
    - Check `write` sites to see if the game loop overwrites the value.
-4. `read_symbol(symbol, context_lines)` — exact implementation, file, line
+6. `read_symbol(symbol, context_lines)` — exact implementation, file, line
    and parameters. Add `context_lines` to see closure variables.
-5. `read_lines(start_line, end_line, file)` — read ranges of
-   `game.pretty.js` or a client file such as `clients/lookout__main.js`.
-6. `search_code(query, is_regex, file)` — keyword/regex search across
-   symbol paths and source lines. Client files are searched before the game.
-   Use it when you do not know which namespace owns a feature.
-7. `verify_userscript(script, wait_ms)` — launches the real game headless,
+7. `read_lines(start_line, end_line, file)` — read ranges of
+   `game.pretty.js`, a client file such as `clients/lookout__main.js`, or
+   `_geofs.html` / `_geofs.css`.
+8. `search_code(query, is_regex, file)` — keyword/regex search across
+   symbol paths and source lines. Client files are searched first, then
+   `_geofs.html` / `_geofs.css`, then the game. Also reports matching HTML
+   classes/ids and CSS selectors. Use it when you do not know which
+   namespace owns a feature.
+9. `verify_userscript(script, wait_ms)` — launches the real game headless,
    injects Bespoke Client first, waits for `BUIM` and `Silk`, then injects
    your script and reports runtime errors and console logs. Use it to test
    a standalone userscript or patch alongside the client.
@@ -151,16 +174,20 @@ Before writing code that touches the game:
    context) to locate relevant namespaces.
 2. Drill down with `inspect_schema(path, max_depth)` to find exact property
    names, types, and `@loc` line numbers.
-3. Use `find_references(symbol)` on any property or method you plan to
+3. For DOM / CSS work, use `inspect_dom(selector, depth)` and
+   `inspect_css(selector, property?)` before reading `_geofs.html` or
+   `_geofs.css` line by line. Use `read_lines(..., file="_geofs.html"
+   | "_geofs.css")` only for the exact range you need.
+4. Use `find_references(symbol)` on any property or method you plan to
    read, mutate, or patch. Check **WRITE** and **CALL** sites so you know
    if the main game loop overwrites that property every frame or if other
    subsystems depend on it. Read the **client matches first**.
-4. Use `read_symbol(symbol, context_lines)` or `read_lines(start, end)` to
+5. Use `read_symbol(symbol, context_lines)` or `read_lines(start, end, file)` to
    read the exact implementation and surrounding closure variables before
    writing hooks.
-5. Use `search_code(query)` only when you don't know which namespace owns a
-   feature.
-6. After writing the userscript, run `verify_userscript` when the user
+6. Use `search_code(query, file?)` only when you don't know which namespace owns a
+   feature. It also covers `_geofs.html` and `_geofs.css` and reports UI symbols.
+7. After writing the userscript, run `verify_userscript` when the user
    asks to verify, when patching complex runtime behavior, or when hooks
    touch frequently rewritten game state. Read its logs and fix errors
    before reporting success. Source reading alone is not a runtime test.
@@ -254,6 +281,7 @@ client (`clients/*`, e.g., `clients/main.js`).
 
 - [ ] Called MrWade directly (not just `search_mcp_tools`) and used
       `get_game_map` → `inspect_schema` → `find_references` → `read_symbol` before coding.
+- [ ] For UI/DOM work, used `inspect_dom` / `inspect_css` before raw HTML/CSS searches.
 - [ ] Read live project files for current client code; refreshed MrWade
       after client or game changes when needed.
 - [ ] Wrapped game methods instead of replacing them, and handled resets.

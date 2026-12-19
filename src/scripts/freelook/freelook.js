@@ -1,12 +1,27 @@
 (function () {
   const prefix = "freelook";
   const freeLookUi = new window.BUIM("Freelook", prefix)
-    .addItem("X Sensitivity: ", "xSens", "number", 0.2)
-    .addItem("Y Sensitivity: ", "ySens", "number", 0.2)
-    .addItem("Smooth Speed: ", "SmoothSpeed", "number", 20);
+    .addSlider("X Sensitivity: ", "xSens", {
+      min: 0.01,
+      max: 1,
+      step: 0.01,
+      defaultValue: 0.2,
+    })
+    .addSlider("Y Sensitivity: ", "ySens", {
+      min: 0.01,
+      max: 1,
+      step: 0.01,
+      defaultValue: 0.2,
+    })
+    .addSlider("Smooth Speed: ", "SmoothSpeed", {
+      min: 1,
+      max: 100,
+      step: 1,
+      defaultValue: 20,
+    });
 
-  let tiltSilk = new Silk(0, { speed: freeLookUi.get("SmoothSpeed"), sensitivity: freeLookUi.get("ySens") });
-  let headingSilk = new Silk(0, { speed: freeLookUi.get("SmoothSpeed"), sensitivity: freeLookUi.get("xSens") });
+  let tiltSilk = new Silk(0, { speed: freeLookUi.getNumber("SmoothSpeed", 20), sensitivity: freeLookUi.getNumber("ySens", 0.2) });
+  let headingSilk = new Silk(0, { speed: freeLookUi.getNumber("SmoothSpeed", 20), sensitivity: freeLookUi.getNumber("xSens", 0.2) });
 
   let isActive = false;
   let isResetAnimating = false;
@@ -54,14 +69,17 @@
     requestLock();
   }
 
-  setInterval(() => {
-    if (isActive) {
-      headingSilk.speed = parseFloat(freeLookUi.get("SmoothSpeed")) || 0.4;
-      headingSilk.sensitivity = parseFloat(freeLookUi.get("xSens"));
-      tiltSilk.speed = parseFloat(freeLookUi.get("SmoothSpeed")) || 0.4;
-      tiltSilk.sensitivity = parseFloat(freeLookUi.get("ySens"));
-    }
-  }, 1000);
+  function updateSilkSettings() {
+    const smoothSpeed = freeLookUi.getNumber("SmoothSpeed", 20);
+    headingSilk.speed = smoothSpeed;
+    headingSilk.sensitivity = freeLookUi.getNumber("xSens", 0.2);
+    tiltSilk.speed = smoothSpeed;
+    tiltSilk.sensitivity = freeLookUi.getNumber("ySens", 0.2);
+  }
+
+  ["SmoothSpeed", "xSens", "ySens"].forEach((key) => {
+    freeLookUi.on(`${key}:change`, updateSilkSettings);
+  });
 
   function deactivate() {
     if (!isActive) return;
@@ -82,13 +100,13 @@
   );
 
   geofs.api.viewer.scene.preRender.addEventListener(() => {
-    const resetSpeed = parseFloat(freeLookUi.get("ResetSpeed")) || 0.25;
+    const resetSpeed = freeLookUi.getNumber("ResetSpeed", 0.25);
     const dt = window.gameDeltaTime || 0;
 
     if (isActive) {
       // Sync speed from UI each frame so live tweaks take effect
-      headingSilk.speed = parseFloat(freeLookUi.get("SmoothSpeed")) || 0.4;
-      tiltSilk.speed = parseFloat(freeLookUi.get("SmoothSpeed")) || 0.4;
+      headingSilk.speed = freeLookUi.getNumber("SmoothSpeed", 20);
+      tiltSilk.speed = headingSilk.speed;
 
       geofs.camera.lookAround(freeLookBase[0] + headingSilk.update(), freeLookBase[1] + tiltSilk.update());
     } else if (isResetAnimating) {

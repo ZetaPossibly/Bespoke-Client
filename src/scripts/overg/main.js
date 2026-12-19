@@ -7,8 +7,20 @@
         .addItem("Cockpit Only", "cockpitOnly", "checkbox", true)
         .addItem("OverG Enabled", "overEnabled", "checkbox", true)
         .addItem("UnderG Enabled", "underEnabled", "checkbox", true)
-        .addItem("Base G Tolerance", "gTol", "number", 5)
-        .addItem("Base Neg-G Tolerance", "negGTol", "number", -2)
+        .addSlider("Base G Tolerance", "gTol", {
+            min: -5,
+            max: 15,
+            step: 0.5,
+            defaultValue: 5,
+            unit: "G",
+        })
+        .addSlider("Base Neg-G Tolerance", "negGTol", {
+            min: -10,
+            max: 0,
+            step: 0.5,
+            defaultValue: -2,
+            unit: "G",
+        })
         .addSubHeading("Assistive Techniques (for fighters)")
         .addItem("Wear G-Suit (+1.5G Tol)", "gSuitEnabled", "checkbox", true)
         .addItem(
@@ -18,19 +30,14 @@
             true,
         )
 
-    function parseNum(val, fallback) {
-        const n = parseFloat(val);
-        return Number.isNaN(n) ? fallback : n;
-    }
-
     function getUpdatedConf() {
         return {
-            baseTolerance: parseNum(overgUi.get("gTol"), 5.0),
+            baseTolerance: overgUi.getNumber("gTol", 5.0),
             gSuitBonus: overgUi.getBool("gSuitEnabled") ? 1.5 : 0,
             agsmBonus: overgUi.getBool("agsmEnabled") ? 3.0 : 0,
 
             // Humans tolerate far less -G than +G.
-            negBaseTolerance: parseNum(overgUi.get("negGTol"), -2.0),
+            negBaseTolerance: overgUi.getNumber("negGTol", -2.0),
             cockpitOnly: overgUi.getBool("cockpitOnly"),
             overEnabled: overgUi.getBool("overEnabled"),
             underEnabled: overgUi.getBool("underEnabled"),
@@ -49,9 +56,19 @@
 
     let G_CONFIG = getUpdatedConf();
 
-    setInterval(() => {
-        G_CONFIG = getUpdatedConf();
-    }, 1000);
+    [
+        "cockpitOnly",
+        "overEnabled",
+        "underEnabled",
+        "gTol",
+        "negGTol",
+        "gSuitEnabled",
+        "agsmEnabled",
+    ].forEach((key) => {
+        overgUi.on(`${key}:change`, () => {
+            G_CONFIG = getUpdatedConf();
+        });
+    });
 
     const shaderURL = getUrl(geofs.version === "3.9" ? "scripts/overg/3.9overlay.glsl" : "scripts/overg/4.0overlay.glsl");
     const response = await fetch(shaderURL);

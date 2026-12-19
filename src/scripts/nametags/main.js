@@ -26,7 +26,13 @@
     .addItem("Relative Speed", "relSpeed", "checkbox", false)
     .addItem("Row 1 Seperator", "row1Sep", "text", " | ")   
     .addItem("Row 2 Seperator", "row2Sep", "text", " - ")
-    .addItem("Font size", "fontSize", "number", 12)
+    .addSlider("Font size", "fontSize", {
+      min: 6,
+      max: 24,
+      step: 1,
+      defaultValue: 12,
+      unit: "pt",
+    })
 
     function formatDistance(meters) {
         if (meters < 1000) return meters.toFixed(0) + " m";
@@ -156,9 +162,10 @@
         if (!labUi.isEnabled) updateCallsigns();
     });
 
-    labUi.on("fontSize:change", (value) => {
-        multiplayer.labelOptions.default.font = "bold " + value + "pt sans-serif"
-        multiplayer.labelOptions.premium.font = "bold " + value + "pt sans-serif"
+    labUi.on("fontSize:change", () => {
+        const fontSize = labUi.getNumber("fontSize", 12);
+        multiplayer.labelOptions.default.font = "bold " + fontSize + "pt sans-serif"
+        multiplayer.labelOptions.premium.font = "bold " + fontSize + "pt sans-serif"
         multiplayer.stop();
         multiplayer.start();
     })

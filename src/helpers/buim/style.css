@@ -113,7 +113,7 @@
     opacity: 0.85;
 }
 
-buim-header {
+.buim-header {
     flex: 1;
     opacity: 0.9;
     font-weight: bold;
@@ -196,6 +196,103 @@ buim-header {
     background: rgba(255, 80, 80, 0.2);
     color: #ffaaaa;
     border-color: rgba(255, 80, 80, 0.4);
+}
+
+.buim-slider-control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.buim-range {
+    width: 80px;
+    accent-color: #5078ff;
+    cursor: pointer;
+}
+.buim-range-value {
+    min-width: 36px;
+    text-align: right;
+    font-size: 0.78rem;
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+}
+
+.buim-color-control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.buim-color {
+    width: 28px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+}
+.buim-color-value {
+    min-width: 56px;
+    text-align: right;
+    font-family: monospace;
+    font-size: 0.75rem;
+    opacity: 0.8;
+}
+
+.buim-button-row {
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.buim-button-row .buim-btn {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 60px;
+}
+
+.buim-group {
+    margin: 6px 0;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    overflow: hidden;
+}
+.buim-group-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    cursor: pointer;
+    user-select: none;
+    font-size: 0.82rem;
+    transition: background 150ms ease-out;
+}
+.buim-group-header:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+.buim-group-arrow {
+    width: 10px;
+    opacity: 0.7;
+}
+.buim-group-title {
+    flex: 1;
+    font-weight: bold;
+    font-style: italic;
+    opacity: 0.9;
+}
+.buim-group-body {
+    height: 0;
+    opacity: 0;
+    overflow: hidden;
+    padding: 0 8px;
+    transition:
+        height 500ms cubic-bezier(0.25, 1, 0.5, 1),
+        opacity 400ms ease-out,
+        padding 200ms ease-out;
+}
+.buim-group-body.open {
+    height: auto;
+    opacity: 1;
+    padding: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 #buim-open-btn {

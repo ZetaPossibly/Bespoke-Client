@@ -40,11 +40,6 @@
     let originals = null;
     let wrapped = false;
 
-    function num(raw, fallback) {
-        const value = parseFloat(raw);
-        return Number.isFinite(value) ? value : fallback;
-    }
-
     function clamp(value, min, max) {
         return Math.max(min, Math.min(max, value));
     }
@@ -110,9 +105,9 @@
             on: section.getBool(`slot${slotNumber}On`),
             colorHex,
             color: makeColor(colorHex),
-            right: num(section.get(`slot${slotNumber}Right`), 0),
-            forward: num(section.get(`slot${slotNumber}Forward`), 0),
-            up: num(section.get(`slot${slotNumber}Up`), 0),
+            right: section.getNumber(`slot${slotNumber}Right`, 0),
+            forward: section.getNumber(`slot${slotNumber}Forward`, 0),
+            up: section.getNumber(`slot${slotNumber}Up`, 0),
             emitter: null,
         };
         slots[i] = slot;
@@ -135,23 +130,23 @@
         // from zero before they reach the emitter options.
         return {
             texture: validTexture,
-            rate: Math.max(0, num(section.get("rate"), DEFAULTS.rate)),
-            life: Math.max(1, num(section.get("life"), DEFAULTS.life)),
-            startScale: Math.max(1e-6, num(section.get("startScale"), DEFAULTS.startScale)),
-            endScale: Math.max(1e-6, num(section.get("endScale"), DEFAULTS.endScale)),
+            rate: Math.max(0, section.getNumber("rate", DEFAULTS.rate)),
+            life: Math.max(1, section.getNumber("life", DEFAULTS.life)),
+            startScale: Math.max(1e-6, section.getNumber("startScale", DEFAULTS.startScale)),
+            endScale: Math.max(1e-6, section.getNumber("endScale", DEFAULTS.endScale)),
             startOpacity: clamp(
-                Math.max(1e-6, num(section.get("startOpacity"), DEFAULTS.startOpacity)),
+                Math.max(1e-6, section.getNumber("startOpacity", DEFAULTS.startOpacity)),
                 1e-6,
                 1,
             ),
             endOpacity: clamp(
-                Math.max(1e-6, num(section.get("endOpacity"), DEFAULTS.endOpacity)),
+                Math.max(1e-6, section.getNumber("endOpacity", DEFAULTS.endOpacity)),
                 1e-6,
                 1,
             ),
             easing,
-            near: Math.max(0.01, num(section.get("near"), DEFAULTS.near)),
-            far: Math.max(1, num(section.get("far"), DEFAULTS.far)),
+            near: Math.max(0.01, section.getNumber("near", DEFAULTS.near)),
+            far: Math.max(1, section.getNumber("far", DEFAULTS.far)),
         };
     }
 
@@ -431,8 +426,6 @@
     function clearSlotKey(slotNumber) {
         const lsName = `slot${slotNumber}Key`;
         if (section) section.set(lsName, UNBOUND);
-        const button = document.getElementById(`${PREFIX}:${lsName}`);
-        if (button) button.textContent = UNBOUND;
     }
 
     function buildMenu() {
@@ -463,34 +456,29 @@
 
         for (let slotNumber = 1; slotNumber <= SLOT_COUNT; slotNumber++) {
             const i = slotNumber - 1;
-            section.addSubHeading(`Slot ${slotNumber}`);
-            section.addItem(`Slot ${slotNumber} On`, `slot${slotNumber}On`, "checkbox", false);
-            section.addShortcut(
+            const slot = section.addCollapsible(`Slot ${slotNumber}`, { open: false });
+            slot.addItem(`Slot ${slotNumber} On`, `slot${slotNumber}On`, "checkbox", false);
+            slot.addShortcut(
                 `Slot ${slotNumber} Keybind`,
                 `slot${slotNumber}Key`,
                 UNBOUND,
                 () => onSlotKey(i),
             );
-            section.addButton(`Clear Slot ${slotNumber} Keybind`, () => clearSlotKey(slotNumber));
-            section.addItem(
-                `Slot ${slotNumber} Colour (hex)`,
-                `slot${slotNumber}Color`,
-                "text",
-                DEFAULT_HEX,
-            );
-            section.addItem(
+            slot.addButton(`Clear Slot ${slotNumber} Keybind`, () => clearSlotKey(slotNumber));
+            slot.addColor(`Slot ${slotNumber} Colour`, `slot${slotNumber}Color`, DEFAULT_HEX);
+            slot.addItem(
                 `Slot ${slotNumber} Right / Left (m)`,
                 `slot${slotNumber}Right`,
                 "number",
                 0,
             );
-            section.addItem(
+            slot.addItem(
                 `Slot ${slotNumber} Forward / Back (m)`,
                 `slot${slotNumber}Forward`,
                 "number",
                 0,
             );
-            section.addItem(
+            slot.addItem(
                 `Slot ${slotNumber} Up / Down (m)`,
                 `slot${slotNumber}Up`,
                 "number",
@@ -529,8 +517,8 @@
                 section.on(`slot${slotNumber}${axis}:change`, () => {
                     const slot = slots[i];
                     if (!slot) return;
-                    slot[axis.toLowerCase()] = num(
-                        section.get(`slot${slotNumber}${axis}`),
+                    slot[axis.toLowerCase()] = section.getNumber(
+                        `slot${slotNumber}${axis}`,
                         0,
                     );
                     updateSlotAnchor(i);
