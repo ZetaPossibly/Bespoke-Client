@@ -28,11 +28,36 @@
     z-index: 2;
     margin: -18px -12px 0;
     padding: 18px 20px 0;
-    background: linear-gradient(
+}
+
+.buim-menu-title-bar::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -22px;
+    z-index: -1;
+    pointer-events: none;
+    background: rgba(0, 0, 0, 0.78);
+    backdrop-filter: blur(5px);
+    -webkit-mask-image: linear-gradient(
         to bottom,
-        rgba(0, 0, 0, 0.85) 65%,
-        rgba(0, 0, 0, 0)
+        black calc(100% - 22px),
+        transparent
     );
+    mask-image: linear-gradient(
+        to bottom,
+        black calc(100% - 22px),
+        transparent
+    );
+    opacity: 0;
+    transition: opacity 180ms ease;
+}
+
+.buim-menu.is-scrolled .buim-menu-title-bar::before {
+    opacity: 1;
+}
+
+.buim-menu-title-bar .buim-menu-title-main {
+    margin: 0 0 6px;
 }
 
 .buim-menu-header {
@@ -46,7 +71,7 @@
     box-sizing: border-box;
     width: 100%;
     padding: 0 14px;
-    margin: 2px 0 6px;
+    margin: 0 0 6px;
     color: #f4f6fb;
     line-height: 1;
     text-align: center;

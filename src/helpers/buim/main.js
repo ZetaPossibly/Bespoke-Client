@@ -121,7 +121,7 @@
             });
         }
 
-        function setupMenuTitleHover(mainTitle, subTitle) {
+        function setupMenuTitleHover(mainTitle, subTitle, hoverEls) {
             const phrases = [
                 "is the best dev",
                 "is simply lovely",
@@ -181,20 +181,30 @@
                 subTitle.classList.add("is-cycling");
             }
 
-            mainTitle.addEventListener("mouseenter", () => {
-                if (phraseTimer) return;
-                mainTitle.classList.remove("is-resetting");
-                mainTitle.classList.add("is-showing-zeta");
-                mainTitle.setAttribute("aria-label", "ZETA");
-                phraseIndex = 0;
-                subTitle.textContent = phrases[phraseIndex];
-                subTitle.classList.add("is-cycling");
-                phraseTimer = setInterval(() => {
-                    phraseIndex = (phraseIndex + 1) % phrases.length;
-                    animatePhrase();
-                }, 1000);
+            hoverEls.forEach((node) => {
+                node.addEventListener("mouseenter", () => {
+                    if (phraseTimer) return;
+                    mainTitle.classList.remove("is-resetting");
+                    mainTitle.classList.add("is-showing-zeta");
+                    mainTitle.setAttribute("aria-label", "ZETA");
+                    phraseIndex = 0;
+                    subTitle.textContent = phrases[phraseIndex];
+                    subTitle.classList.add("is-cycling");
+                    phraseTimer = setInterval(() => {
+                        phraseIndex = (phraseIndex + 1) % phrases.length;
+                        animatePhrase();
+                    }, 1000);
+                });
+                node.addEventListener("mouseleave", (e) => {
+                    if (
+                        e.relatedTarget &&
+                        hoverEls.some((area) => area.contains(e.relatedTarget))
+                    ) {
+                        return;
+                    }
+                    animateBackToBespoke();
+                });
             });
-            mainTitle.addEventListener("mouseleave", animateBackToBespoke);
 
             document.addEventListener("buim:menu-toggle", clearTitleAnimation);
             _resetMenuHeaderHover = clearTitleAnimation;
@@ -222,9 +232,12 @@
                 { className: "buim-menu-title-sub" },
                 "CLIENT",
             );
-            _menuEl.appendChild(
-                el("div", { className: "buim-menu-title-bar" }, mainTitle),
+            const titleBar = el(
+                "div",
+                { className: "buim-menu-title-bar" },
+                mainTitle,
             );
+            _menuEl.appendChild(titleBar);
 
             const header = el(
                 "div",
@@ -248,8 +261,12 @@
                 ),
             );
             _menuEl.appendChild(header);
-            setupMenuTitleHover(mainTitle, subTitle);
+            setupMenuTitleHover(mainTitle, subTitle, [titleBar, header]);
             document.body.appendChild(_menuEl);
+
+            _menuEl.addEventListener("scroll", () => {
+                _menuEl.classList.toggle("is-scrolled", _menuEl.scrollTop > 0);
+            });
 
             // Waits for geofs to build the bottom bar
             waitForEl(".geofs-ui-bottom").then((bottomBar) => {
