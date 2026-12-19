@@ -125,6 +125,7 @@
             const mainTitle = title.querySelector(".buim-menu-title-main");
             const subTitle = title.querySelector(".buim-menu-title-sub");
             const phrases = [
+                "made BESPOKE CLIENT <3",
                 "the best dev",
                 "too lovely",
                 "quite goated",
@@ -135,7 +136,7 @@
             let phraseTimer = null;
 
             mainTitle.textContent = "";
-            for (const word of ["BESPOKE", "MADE", "BY", "LORD", "ZETA <3"]) {
+            for (const word of ["BESPOKE", "LORD ZETA"]) {
                 const wordEl = document.createElement("span");
                 wordEl.className = `buim-title-word buim-title-word-${word.toLowerCase()}`;
                 wordEl.setAttribute("aria-hidden", "true");
