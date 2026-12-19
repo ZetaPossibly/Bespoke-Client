@@ -378,7 +378,6 @@
     overflow: hidden;
 }
 .buim-group-header {
-    font-weight: 600;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -397,9 +396,6 @@
 }
 .buim-group-title {
     flex: 1;
-    font-weight: 700;
-    font-style: italic;
-    opacity: 0.9;
 }
 .buim-group-body {
     height: 0;
