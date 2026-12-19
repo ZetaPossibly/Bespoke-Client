@@ -57,7 +57,6 @@
         let _isOpen = true;
         let _isBootstrapped = false;
         let _resetMenuHeaderHover = () => {};
-        let _updateMenuFade = () => {};
 
         const _emitter = new MicroEmitter();
 
@@ -122,7 +121,9 @@
             });
         }
 
-        function setupMenuTitleHover(mainTitle, subTitle, hoverEls) {
+        function setupMenuTitleHover(title) {
+            const mainTitle = title.querySelector(".buim-menu-title-main");
+            const subTitle = title.querySelector(".buim-menu-title-sub");
             const phrases = [
                 "is the best dev",
                 "is simply lovely",
@@ -182,30 +183,20 @@
                 subTitle.classList.add("is-cycling");
             }
 
-            hoverEls.forEach((node) => {
-                node.addEventListener("mouseenter", () => {
-                    if (phraseTimer) return;
-                    mainTitle.classList.remove("is-resetting");
-                    mainTitle.classList.add("is-showing-zeta");
-                    mainTitle.setAttribute("aria-label", "ZETA");
-                    phraseIndex = 0;
-                    subTitle.textContent = phrases[phraseIndex];
-                    subTitle.classList.add("is-cycling");
-                    phraseTimer = setInterval(() => {
-                        phraseIndex = (phraseIndex + 1) % phrases.length;
-                        animatePhrase();
-                    }, 1000);
-                });
-                node.addEventListener("mouseleave", (e) => {
-                    if (
-                        e.relatedTarget &&
-                        hoverEls.some((area) => area.contains(e.relatedTarget))
-                    ) {
-                        return;
-                    }
-                    animateBackToBespoke();
-                });
+            title.addEventListener("mouseenter", () => {
+                if (phraseTimer) return;
+                mainTitle.classList.remove("is-resetting");
+                mainTitle.classList.add("is-showing-zeta");
+                mainTitle.setAttribute("aria-label", "ZETA");
+                phraseIndex = 0;
+                subTitle.textContent = phrases[phraseIndex];
+                subTitle.classList.add("is-cycling");
+                phraseTimer = setInterval(() => {
+                    phraseIndex = (phraseIndex + 1) % phrases.length;
+                    animatePhrase();
+                }, 1000);
             });
+            title.addEventListener("mouseleave", animateBackToBespoke);
 
             document.addEventListener("buim:menu-toggle", clearTitleAnimation);
             _resetMenuHeaderHover = clearTitleAnimation;
@@ -222,28 +213,20 @@
                 className: "buim-menu",
             });
 
-            // Title bar stays sticky; the rest of the header scrolls.
-            const mainTitle = el(
-                "span",
-                { className: "buim-menu-title-main" },
-                "BESPOKE",
-            );
-            const subTitle = el(
-                "span",
-                { className: "buim-menu-title-sub" },
-                "CLIENT",
-            );
-            const titleBar = el(
-                "div",
-                { className: "buim-menu-title-bar" },
-                mainTitle,
-            );
-            _menuEl.appendChild(titleBar);
-
+            // Header
             const header = el(
                 "div",
                 { className: "buim-menu-header" },
-                el("h3", { className: "buim-menu-title" }, subTitle),
+                el(
+                    "h3",
+                    { className: "buim-menu-title" },
+                    el("span", { className: "buim-menu-title-main" }, "BESPOKE"),
+                    el(
+                        "span",
+                        { className: "buim-menu-title-sub" },
+                        "CLIENT",
+                    ),
+                ),
                 el(
                     "p",
                     { className: "buim-menu-subtitle" },
@@ -254,7 +237,7 @@
                         { href: "https://tally.so/r/BzYANK", target: "_blank" },
                         "Feedback?",
                     ),
-                    el("p", { className: "buim-menu-subtitle" }, "or"),
+                    " - ",
                     el(
                         "a",
                         { href: "https://github.com/ZetaPossibly/Bespoke-Client/blob/main/main.user.js", target: "_blank" },
@@ -263,43 +246,8 @@
                 ),
             );
             _menuEl.appendChild(header);
-            setupMenuTitleHover(mainTitle, subTitle, [titleBar, header]);
+            setupMenuTitleHover(header.querySelector(".buim-menu-title"));
             document.body.appendChild(_menuEl);
-
-            // Children blur and fade out as they scroll under the sticky title.
-            let fadeFrame = 0;
-            function updateChildFade() {
-                const barRect = titleBar.getBoundingClientRect();
-                const fadeDistance = (barRect.bottom - barRect.top) * 0.85;
-                for (const child of _menuEl.children) {
-                    if (child === titleBar) continue;
-                    const intoBand =
-                        (barRect.bottom - child.getBoundingClientRect().top) /
-                        fadeDistance;
-                    const t = Math.min(Math.max(intoBand, 0), 1);
-                    child.style.filter = t > 0 ? `blur(${(t * 10).toFixed(2)}px)` : "";
-                    child.style.opacity = t > 0 ? String(1 - t) : "";
-                    child.style.pointerEvents = t >= 1 ? "none" : "";
-                }
-            }
-            function scheduleChildFade() {
-                if (fadeFrame) return;
-                fadeFrame = requestAnimationFrame(() => {
-                    fadeFrame = 0;
-                    updateChildFade();
-                });
-            }
-            _updateMenuFade = () => {
-                cancelAnimationFrame(fadeFrame);
-                fadeFrame = 0;
-                updateChildFade();
-            };
-
-            _updateMenuFade();
-            _menuEl.addEventListener("scroll", scheduleChildFade);
-            _menuEl.addEventListener("click", scheduleChildFade);
-            _menuEl.addEventListener("transitionend", scheduleChildFade);
-
             // Waits for geofs to build the bottom bar
             waitForEl(".geofs-ui-bottom").then((bottomBar) => {
                 const btn = el("div", {
@@ -323,7 +271,6 @@
             _isOpen = typeof o === "boolean" ? o : !_isOpen;
 
             _menuEl.style.display = _isOpen ? "block" : "none";
-            _updateMenuFade();
             if (!_isOpen) _resetMenuHeaderHover();
             document.dispatchEvent(
                 new CustomEvent("buim:menu-toggle", {
