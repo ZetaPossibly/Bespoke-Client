@@ -8,6 +8,6 @@ geofs.api.viewer.clock.onTick.addEventListener((clock) => {
         return;
     }
 
-    window.gameDeltaTime = (currentTime - lastTime) / 1000;
+    window.gameDeltaTime = Math.max(0, (currentTime - lastTime) / 1000);
     lastTime = currentTime;
 });

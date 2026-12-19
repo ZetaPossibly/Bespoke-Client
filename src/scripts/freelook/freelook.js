@@ -27,6 +27,7 @@
   let isResetAnimating = false;
 
   let freeLookBase = [0, 0];
+  const canvas = document.querySelector("canvas");
 
   // find shortest straight route to resting
   function shortestDelta(from, to) {
@@ -36,11 +37,20 @@
     return d;
   }
 
+  function resetSilks() {
+    headingSilk.setCurrent(0);
+    tiltSilk.setCurrent(0);
+  }
+
   function requestLock() {
-    const canvas = document.querySelector("canvas");
-    if (canvas && document.pointerLockElement !== canvas) {
-      canvas.requestPointerLock();
+    if (!canvas || typeof canvas.requestPointerLock !== "function") {
+      deactivate();
+      return;
     }
+    if (document.pointerLockElement === canvas) return;
+
+    const lock = canvas.requestPointerLock();
+    if (lock) lock.catch(deactivate);
   }
 
   function releaseLock() {
@@ -53,19 +63,13 @@
     if (isActive) return;
 
     const orientations = geofs.camera.currentDefinition?.orientations?.current;
-    if (!orientations) return;
+    if (!orientations || !geofs.camera.isHandlingMouseRotation()) return;
 
     freeLookBase = [orientations[0], orientations[1]];
     isResetAnimating = false;
-
-    headingSilk.setCurrent(0);
-    headingSilk.setTarget(0);
-    tiltSilk.setCurrent(0);
-    tiltSilk.setTarget(0);
+    resetSilks();
 
     isActive = true;
-    controls.mouseOnHold = true;
-
     requestLock();
   }
 
@@ -86,10 +90,31 @@
 
     isActive = false;
     isResetAnimating = true;
-    controls.mouseOnHold = false;
-
     releaseLock();
   }
+
+  $(document).on("cameraChange", () => {
+    isResetAnimating = false;
+    resetSilks();
+
+    if (!isActive) return;
+
+    // lookAround is a no-op in free/chase/cockpitless views.
+    if (!geofs.camera.isHandlingMouseRotation()) {
+      isActive = false;
+      releaseLock();
+      return;
+    }
+
+    const orientations = geofs.camera.currentDefinition?.orientations?.current;
+    if (orientations) freeLookBase = [orientations[0], orientations[1]];
+  });
+
+  document.addEventListener("pointerlockchange", () => {
+    if (isActive && document.pointerLockElement !== canvas) deactivate();
+  });
+  document.addEventListener("pointerlockerror", deactivate);
+  window.addEventListener("blur", deactivate);
 
   freeLookUi.addShortcut(
     "Use Freelook: ",
@@ -101,7 +126,6 @@
 
   geofs.api.viewer.scene.preRender.addEventListener(() => {
     const resetSpeed = freeLookUi.getNumber("ResetSpeed", 0.25);
-    const dt = window.gameDeltaTime || 0;
 
     if (isActive) {
       // Sync speed from UI each frame so live tweaks take effect
@@ -127,7 +151,10 @@
       const newH = curH + diffH * resetSpeed;
       const newT = curT + diffT * resetSpeed;
 
-      geofs.camera.lookAround(newH, newT);
+      if (!geofs.camera.lookAround(newH, newT)) {
+        isResetAnimating = false;
+        return;
+      }
 
       if (Math.abs(diffH) < 0.05 && Math.abs(diffT) < 0.05) {
         geofs.camera.lookAround(tgtH, tgtT);
@@ -148,7 +175,6 @@
     tiltSilk.setTarget(tiltSilk.raw_target + dy * (isCockpit ? -1 : 1));
   });
 
-  const canvas = document.querySelector("canvas");
   if (canvas) {
     canvas.addEventListener("mousedown", () => {
       isResetAnimating = false;

@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&display=swap');
+
 .buim-menu {
     position: absolute;
     left: 0.625rem;
@@ -8,8 +10,9 @@
     overflow-y: auto;
     background: rgba(0, 0, 0, 0.75);
     z-index: 9999;
+    font-family: 'Montserrat', 'Helvetica Neue', Arial, sans-serif;
     font-size: 13px;
-    padding: 6px 12px 12px;
+    padding: 18px 12px 12px;
     backdrop-filter: blur(5px);
     color: white;
     border-radius: 8px;
@@ -20,12 +23,45 @@
 }
 
 .buim-menu-title {
-    margin: 8px 0 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0 14px;
+    margin: 2px 0 6px;
+    color: #f4f6fb;
+    line-height: 1;
+    text-align: center;
+}
+.buim-menu-title-main {
+    font-family: 'Montserrat', 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
+    font-size: 2.7rem;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    line-height: 0.95;
+}
+.buim-menu-title-sub {
+    display: flex;
+    justify-content: center;
+    gap: 1.65rem;
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 6px;
+    padding: 0 0.12em;
+    font-family: 'Montserrat', 'Helvetica Neue', Arial, sans-serif;
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 1.2;
 }
 .buim-menu-subtitle {
-    margin: 0 0 8px;
+    margin: 0 0 12px;
     font-style: italic;
     opacity: 0.6;
+}
+.buim-menu-subtitle a {
+    color: inherit;
 }
 
 .buim-section {
@@ -68,6 +104,8 @@
     text-align: left;
     color: white;
     font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
 }
 
 :root {
@@ -111,16 +149,19 @@
 .buim-label {
     flex: 1;
     opacity: 0.85;
+    font-weight: 500;
 }
 
 .buim-header {
     flex: 1;
     opacity: 0.9;
-    font-weight: bold;
+    font-weight: 700;
     font-style: italic;
 }
 
 .buim-input {
+    font-family: inherit;
+    font-weight: 500;
     background: rgba(255, 255, 255, 0.04);
     color: #eaeaea;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -150,6 +191,8 @@
 }
 
 .buim-select {
+    font-family: inherit;
+    font-weight: 500;
     background: rgba(255, 255, 255, 0.06);
     color: #eaeaea;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -159,6 +202,8 @@
 }
 
 .buim-btn {
+    font-family: inherit;
+    font-weight: 600;
     background: rgba(255, 255, 255, 0.1);
     color: white;
     border: 1px solid rgba(255, 255, 255, 0.2);
@@ -256,6 +301,7 @@
     overflow: hidden;
 }
 .buim-group-header {
+    font-weight: 600;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -274,7 +320,7 @@
 }
 .buim-group-title {
     flex: 1;
-    font-weight: bold;
+    font-weight: 700;
     font-style: italic;
     opacity: 0.9;
 }
@@ -301,6 +347,9 @@
     display: inline-flex;
     align-items: center;
     height: 100%;
+    font-family: 'Montserrat', 'Helvetica Neue', Arial, sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.04em;
 }
 
 /* Hide number input steppers */

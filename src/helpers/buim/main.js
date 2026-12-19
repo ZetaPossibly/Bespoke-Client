@@ -135,7 +135,18 @@
             const header = el(
                 "div",
                 { className: "buim-menu-header" },
-                el("h3", { className: "buim-menu-title" }, "Bespoke Client"),
+                el(
+                    "h3",
+                    { className: "buim-menu-title" },
+                    el("span", { className: "buim-menu-title-main" }, "BESPOKE"),
+                    el(
+                        "span",
+                        { className: "buim-menu-title-sub" },
+                        ..."CLIENT".split("").map((letter) =>
+                            el("span", {}, letter),
+                        ),
+                    ),
+                ),
                 el(
                     "p",
                     { className: "buim-menu-subtitle" },
