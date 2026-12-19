@@ -22,6 +22,26 @@
     text-align: center;
 }
 
+.buim-menu-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: -18px -12px 0;
+    padding: 18px 12px 0;
+    background: transparent;
+    transition:
+        background-color 250ms ease,
+        box-shadow 250ms ease,
+        padding 300ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.buim-menu.is-condensed .buim-menu-header {
+    padding-top: 8px;
+    padding-bottom: 5px;
+    background: rgba(5, 6, 8, 0.98);
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.45);
+}
+
 .buim-menu-title {
     display: flex;
     flex-direction: column;
@@ -40,11 +60,14 @@
     font-weight: 900;
     letter-spacing: -0.01em;
     line-height: 0.95;
+    text-shadow: none;
+    transition:
+        font-size 300ms cubic-bezier(0.25, 1, 0.5, 1),
+        letter-spacing 300ms ease;
 }
 .buim-menu-title-sub {
     display: flex;
     justify-content: center;
-    gap: 1.65rem;
     box-sizing: border-box;
     width: 100%;
     margin-top: 6px;
@@ -52,13 +75,95 @@
     font-family: 'Montserrat', 'Helvetica Neue', Arial, sans-serif;
     font-size: 1rem;
     font-weight: 500;
-    letter-spacing: 0;
+    letter-spacing: 0.18em;
     line-height: 1.2;
+    white-space: nowrap;
+    text-shadow: none;
+}
+.buim-menu.is-condensed .buim-menu-title {
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0 4px;
+    white-space: nowrap;
+}
+.buim-menu.is-condensed .buim-menu-title-main {
+    font-size: 1rem;
+    letter-spacing: 0;
+}
+.buim-menu.is-condensed .buim-menu-title-sub {
+    width: auto;
+    margin-top: 0;
+    padding: 0;
+    font-size: 0.67rem;
+    letter-spacing: 0;
+}
+.buim-menu-title.is-hovered .buim-menu-title-main {
+    animation: buim-title-main-flip 550ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.buim-menu-title-sub.is-cycling {
+    animation: buim-title-sub-cycle 950ms ease both;
+}
+
+@keyframes buim-title-main-flip {
+    0% {
+        opacity: 0;
+        transform: perspective(300px) rotateX(-80deg) translateY(8px);
+        filter: blur(7px);
+    }
+
+    65% {
+        opacity: 1;
+        transform: perspective(300px) rotateX(8deg) translateY(0);
+        filter: blur(0);
+    }
+
+    100% {
+        transform: perspective(300px) rotateX(0);
+    }
+}
+
+@keyframes buim-title-sub-cycle {
+    0% {
+        opacity: 0;
+        transform: translateY(9px);
+        filter: blur(7px);
+    }
+
+    18% {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+
+    78% {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateY(-9px);
+        filter: blur(7px);
+    }
 }
 .buim-menu-subtitle {
+    max-height: 40px;
     margin: 0 0 12px;
+    overflow: hidden;
     font-style: italic;
     opacity: 0.6;
+    transition:
+        max-height 300ms ease,
+        margin 300ms ease,
+        opacity 200ms ease;
+}
+.buim-menu.is-condensed .buim-menu-subtitle {
+    max-height: 0;
+    margin-bottom: 0;
+    opacity: 0;
 }
 .buim-menu-subtitle a {
     color: inherit;

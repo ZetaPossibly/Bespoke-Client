@@ -56,6 +56,7 @@
         let _menuEl = null;
         let _isOpen = true;
         let _isBootstrapped = false;
+        let _resetMenuHeaderHover = () => {};
 
         const _emitter = new MicroEmitter();
 
@@ -120,6 +121,79 @@
             });
         }
 
+        function setupMenuTitleHover(title) {
+            const mainTitle = title.querySelector(".buim-menu-title-main");
+            const subTitle = title.querySelector(".buim-menu-title-sub");
+            const phrases = [
+                "is the best dev",
+                "is simply lovely",
+                "is just goated",
+                "is so based",
+            ];
+            let phraseIndex = 0;
+            let phraseTimer = null;
+
+            function resetTitleHover() {
+                clearInterval(phraseTimer);
+                phraseTimer = null;
+                phraseIndex = 0;
+                title.classList.remove("is-hovered");
+                subTitle.classList.remove("is-cycling");
+                mainTitle.textContent = "BESPOKE";
+                subTitle.textContent = "CLIENT";
+            }
+
+            function animatePhrase() {
+                subTitle.classList.remove("is-cycling");
+                void subTitle.offsetWidth;
+                subTitle.textContent = phrases[phraseIndex];
+                subTitle.classList.add("is-cycling");
+            }
+
+            title.addEventListener("mouseenter", () => {
+                if (phraseTimer) return;
+                phraseIndex = 0;
+                mainTitle.textContent = "ZETA";
+                subTitle.textContent = phrases[phraseIndex];
+                title.classList.add("is-hovered");
+                subTitle.classList.add("is-cycling");
+                phraseTimer = setInterval(() => {
+                    phraseIndex = (phraseIndex + 1) % phrases.length;
+                    animatePhrase();
+                }, 1000);
+            });
+            title.addEventListener("mouseleave", resetTitleHover);
+
+            document.addEventListener("buim:menu-toggle", resetTitleHover);
+            _resetMenuHeaderHover = resetTitleHover;
+        }
+
+        function setupMenuHeaderCondensing(menu) {
+            function updateCompactHeader() {
+                menu.classList.toggle(
+                    "is-condensed",
+                    menu.scrollTop > 0 ||
+                        Boolean(menu.querySelector(".buim-section-body.open")),
+                );
+            }
+
+            menu.addEventListener("scroll", updateCompactHeader, {
+                passive: true,
+            });
+            new MutationObserver(updateCompactHeader).observe(menu, {
+                attributes: true,
+                attributeFilter: ["class"],
+                childList: true,
+                subtree: true,
+            });
+            updateCompactHeader();
+        }
+
+        function setupMenuHeader(header, menu) {
+            setupMenuTitleHover(header.querySelector(".buim-menu-title"));
+            setupMenuHeaderCondensing(menu);
+        }
+
         function bootstrapMenu() {
             if (_isBootstrapped) return;
             _isBootstrapped = true;
@@ -142,15 +216,13 @@
                     el(
                         "span",
                         { className: "buim-menu-title-sub" },
-                        ..."CLIENT".split("").map((letter) =>
-                            el("span", {}, letter),
-                        ),
+                        "CLIENT",
                     ),
                 ),
                 el(
                     "p",
                     { className: "buim-menu-subtitle" },
-                    "An Eschaton Project · Made by Zeta ",
+                    "An Eschaton Project · ",
                     el(
                         "a",
                         { href: "https://tally.so/r/BzYANK", target: "_blank" },
@@ -159,6 +231,7 @@
                 ),
             );
             _menuEl.appendChild(header);
+            setupMenuHeader(header, _menuEl);
             document.body.appendChild(_menuEl);
 
             // Waits for geofs to build the bottom bar
@@ -184,6 +257,12 @@
             _isOpen = typeof o === "boolean" ? o : !_isOpen;
 
             _menuEl.style.display = _isOpen ? "block" : "none";
+            if (!_isOpen) _resetMenuHeaderHover();
+            document.dispatchEvent(
+                new CustomEvent("buim:menu-toggle", {
+                    detail: { open: _isOpen },
+                }),
+            );
 
             _emitter.emit(_isOpen ? "menu:open" : "menu:close");
         }
