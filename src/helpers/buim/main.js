@@ -121,9 +121,7 @@
             });
         }
 
-        function setupMenuTitleHover(title) {
-            const mainTitle = title.querySelector(".buim-menu-title-main");
-            const subTitle = title.querySelector(".buim-menu-title-sub");
+        function setupMenuTitleHover(mainTitle, subTitle) {
             const phrases = [
                 "is the best dev",
                 "is simply lovely",
@@ -183,7 +181,7 @@
                 subTitle.classList.add("is-cycling");
             }
 
-            title.addEventListener("mouseenter", () => {
+            mainTitle.addEventListener("mouseenter", () => {
                 if (phraseTimer) return;
                 mainTitle.classList.remove("is-resetting");
                 mainTitle.classList.add("is-showing-zeta");
@@ -196,7 +194,7 @@
                     animatePhrase();
                 }, 1000);
             });
-            title.addEventListener("mouseleave", animateBackToBespoke);
+            mainTitle.addEventListener("mouseleave", animateBackToBespoke);
 
             document.addEventListener("buim:menu-toggle", clearTitleAnimation);
             _resetMenuHeaderHover = clearTitleAnimation;
@@ -213,33 +211,44 @@
                 className: "buim-menu",
             });
 
-            // Header
+            // Title bar stays sticky; the rest of the header scrolls.
+            const mainTitle = el(
+                "span",
+                { className: "buim-menu-title-main" },
+                "BESPOKE",
+            );
+            const subTitle = el(
+                "span",
+                { className: "buim-menu-title-sub" },
+                "CLIENT",
+            );
+            _menuEl.appendChild(
+                el("div", { className: "buim-menu-title-bar" }, mainTitle),
+            );
+
             const header = el(
                 "div",
                 { className: "buim-menu-header" },
-                el(
-                    "h3",
-                    { className: "buim-menu-title" },
-                    el("span", { className: "buim-menu-title-main" }, "BESPOKE"),
-                    el(
-                        "span",
-                        { className: "buim-menu-title-sub" },
-                        "CLIENT",
-                    ),
-                ),
+                el("h3", { className: "buim-menu-title" }, subTitle),
                 el(
                     "p",
                     { className: "buim-menu-subtitle" },
-                    "An Eschaton Project · ",
+                    "An Eschaton Project",
+                    el("br"),
                     el(
                         "a",
                         { href: "https://tally.so/r/BzYANK", target: "_blank" },
-                        "Give Feedback",
+                        "Feedback?",
+                    ),
+                    el(
+                        "a",
+                        { href: "https://github.com/ZetaPossibly/Bespoke-Client/blob/main/main.user.js", target: "_blank" },
+                        "Share?",
                     ),
                 ),
             );
             _menuEl.appendChild(header);
-            setupMenuTitleHover(header.querySelector(".buim-menu-title"));
+            setupMenuTitleHover(mainTitle, subTitle);
             document.body.appendChild(_menuEl);
 
             // Waits for geofs to build the bottom bar
