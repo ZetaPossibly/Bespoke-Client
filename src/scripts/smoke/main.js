@@ -21,13 +21,13 @@
     // Matches the game's contrail emitter (rate/life/scale/opacity).
     const DEFAULTS = {
         texture: "whitesmoke",
-        rate: 0.01,
-        life: 30000,
-        startScale: 0.05,
-        endScale: 0.1,
-        startOpacity: 0.1,
-        endOpacity: 0.00001,
-        easing: "linear",
+        rate: 1,
+        life: 10000,
+        startScale: 0.03,
+        endScale: 0.03,
+        startOpacity: 0.8,
+        endOpacity: 0,
+        easing: "easeOutQuart",
         near: 0.5,
         far: 20000,
     };
@@ -461,7 +461,9 @@
             slot.addShortcut(
                 `Slot ${slotNumber} Keybind`,
                 `slot${slotNumber}Key`,
-                UNBOUND,
+                slotNumber === 1
+                    ? "Period&,false&,false&,false&,false"
+                    : UNBOUND,
                 () => onSlotKey(i),
             );
             slot.addButton(`Clear Slot ${slotNumber} Keybind`, () => clearSlotKey(slotNumber));

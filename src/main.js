@@ -1,5 +1,5 @@
 console.log("Loaded!")
-const baseUrl = "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/refs/heads/dev/src/*";
+const baseUrl = "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/src/*";
 const getUrl = (path) => `${baseUrl.replace("*", path)}`;
 
 // (function() {

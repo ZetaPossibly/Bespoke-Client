@@ -1,13 +1,28 @@
-An Eschaton Project.
-
 # Lookout
-No extra equipment or setup apart from a webcam. Tracks head rotation and translates into ingame camera manipulation, **locally computed** in real time.  You can rotate your head in all axes with it being translated ingame.
 
-# Requirements
-A webcam, nothing fancy. Placed preferably directly in front of you or in more extreme angles, it will glitch out. 
+Lookout uses a webcam to track head movement and apply camera rotation and
+limited position changes in GeoFS cockpit view. Face tracking runs locally in
+the browser.
 
-Test if your webcam can reasonably detect your face here: https://jeeliz.com/demos/faceFilter/demos/CSS3D/comedy-glasses/
-- If your face is accurately detected, you'll be fine.
+## Requirements
 
-# More Stuff
-Learn about the progress I have made on Lookout and the HMD here: https://www.youtube.com/playlist?list=PLhNXCpG1Q8_-xMfWcN-SCqa30swuHnyNU
+- A browser-supported webcam and permission to use it.
+- A well-lit face positioned roughly in front of the camera. Extreme camera
+  angles or poor lighting can reduce tracking quality.
+
+The browser requests camera access when Lookout is enabled and the GeoFS
+camera is in cockpit mode. The client processes tracking data in the browser;
+it does not upload camera frames to a Bespoke Client server. Browser camera
+permissions can be revoked at any time in site settings.
+
+## Settings
+
+Use the **Lookout** section in the Bespoke Client menu to tune rotational and
+positional sensitivity, smoothing, and angle hold. The optional **Level
+Horizon Assist** controls are in the section's collapsible settings group.
+Use **Calibrate Positional** while seated in your normal position.
+
+## More
+
+Learn about the progress on Lookout and the HMD in the
+[video playlist](https://www.youtube.com/playlist?list=PLhNXCpG1Q8_-xMfWcN-SCqa30swuHnyNU).

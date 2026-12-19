@@ -27,7 +27,7 @@
             "Anti-G Straining Maneuver Trained (+3.0G Tol)",
             "agsmEnabled",
             "checkbox",
-            true,
+            false,
         )
 
     function getUpdatedConf() {

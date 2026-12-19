@@ -76,7 +76,7 @@
           Solid: "solid",
           Dashed: "dashed",
         },
-        "solid",
+        "dashed",
       )
       .addSlider("Path Width", "pathWidth", {
         min: 1,

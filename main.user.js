@@ -6,8 +6,8 @@
 // @author       Zeta
 // @match        https://*.geo-fs.com/geofs.php?v=*
 // @run-at       document-idle
-// @downloadURL  https://github.com/ZetaPossibly/Bespoke-Client/raw/refs/heads/dev/main.user.js
-// @updateURL    https://github.com/ZetaPossibly/Bespoke-Client/raw/refs/heads/dev/main.user.js
+// @downloadURL  https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/main.user.js
+// @updateURL    https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/main.user.js
 // @grant        none
 // ==/UserScript==
 
@@ -16,12 +16,18 @@ await loadClient();
 
 async function loadClient() {
     try {
-        const response = await fetch("https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/refs/heads/dev/src/main.js");
+        const response = await fetch(
+            "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/src/main.js",
+        );
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
         const script = document.createElement("script");
         script.textContent = await response.text();
         document.body.appendChild(script);
     } catch (err) {
-        alert("Fetch error:", err);
+        console.error("Bespoke Client failed to load.", err);
+        alert("Bespoke Client could not be loaded. Check the browser console.");
     }
 }
 

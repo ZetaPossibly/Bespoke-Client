@@ -1,80 +1,102 @@
-> # An Eschaton Project.
-> Made by zeta.
+# Bespoke Client
 
-**The LICENCE is very important. Make sure to read it.**
+## Get Bespoke Client running
 
-Bespoke Client __*(Beta)*__ v1
-*Use the main.user.js file here: https://github.com/ZetaPossibly/Bespoke-Client/blob/main/main.user.js* 
+You do not need to be a developer. Bespoke Client is an add-on script for the
+GeoFS website.
 
+1. **Install Tampermonkey**, the browser add-on that runs user scripts:
+   [Chrome / Chromium](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo)
+   or [Firefox](https://addons.mozilla.org/en-US/firefox/addon/tampermonkey/).
+2. **Install Bespoke Client:** open the
+   [Bespoke Client install script](https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/main.user.js).
+   Tampermonkey will show an install page; choose **Install**.
+3. **Open or refresh GeoFS** at [geo-fs.com](https://www.geo-fs.com/). Click
+   **BESPOKE** in the in-game controls to open the menu, then turn on the
+   sections you want.
 
-----
+If clicking the install link shows code instead, make sure Tampermonkey is
+installed and enabled, then open the link again. For help or to report a
+problem, use the [feedback form](https://tally.so/r/BzYANK).
 
-# How to use
-**Reccomended to use with tampermonkey!** Unsure what that is or how to use it? Learn about here: https://www.youtube.com/watch?v=c4m8PMzWa_8 . 
+## What is it?
 
-## NOTE
-This project is **UNDER-DEVELOPMENT** and is not finished. The current state of it is a framework to integrate and build further scripts for GeoFS with a unified UI system. 
+Bespoke Client is a community-made userscript that adds optional interface
+and flight-simulation features to GeoFS. It runs in your browser on the GeoFS
+page and is not an official GeoFS product. Some features may stop working
+when GeoFS changes.
 
-## Current Support
-In a clean, simple and elegant user interface which does not clutter your page and is easily hideable. There are some great features availiable.
+## Status
 
-"Lookout"
-- Headtracking for immersion in cockpit cam.
-- Fully locally run, webcam based. No extra equipment (ensure a well lit and clear image)
+The `dev` branch is a staging branch. The published userscript and runtime
+loader track `main`; install the release from `main` after the changes have
+been merged there. The project currently has no automated test suite, build
+step, or CI workflow. Syntax checks alone do not verify behavior in GeoFS.
 
-"Benevolance"
-- New Dark theme
-- Remove Foos from map
-- Remove Foos from in-game (nametags AND models)
-- Map Style Customisation 
-- Chat repositioned for visibility
+The userscript matches `https://*.geo-fs.com/geofs.php?v=*`. It uses no
+Tampermonkey-specific privileged grants. Feature settings are stored in the
+browser's `localStorage` for the GeoFS site; use the menu's reset control to
+clear Bespoke Client settings.
 
-"Chat Fix"
-- wysiwyg, fixes the chat. 
-- Re-implements the "t" keybind to send chat messages (also customisable!)
+## Included features
 
-"Freelook"
-- Quickly and easily orbit your camera
+- **Bespoke UI Manager (BUIM):** floating, configurable sections with saved
+  settings, import/export, shortcuts, sliders, and color controls.
+- **Benevolance:** interface styling, map tile-style selection, and player
+  marker/model filtering.
+- **Lookout:** optional webcam head tracking and level-horizon assistance for
+  cockpit view.
+- **Freelook:** orbit camera controls.
+- **Information Panels:** flight details, FPS, and a missile list.
+- **Waypoint Visualizer:** route and waypoint display, styling, altitude
+  controls, and route synchronization.
+- **OverG Shaders:** configurable blackout/redout effects and G-suit settings.
+- **Nametags:** configurable multiplayer label information and formatting.
+- **Utilities:** chat input key handling and spoiler arming/deployment options.
+- **Smoke:** configurable visual smoke slots, colors, and emission settings.
+- **Private Spam:** a local-only typing practice mode. While active, typed
+  messages are displayed locally and are not sent through multiplayer chat.
+- **Christmas Snow:** optional decorative snow effects.
 
-"Info Panels" toggle-able panels
-- Missile list
-- FPS display
-- Flight characteristics display
+Features may require compatible GeoFS APIs and can conflict with other
+userscripts that modify the same game functions.
 
-"Waypoint Visualisation"
-- Fully customisable waypoint display
-- See your flight plan, in-game instead of just in nav.
+## Privacy and network behavior
 
-"OverG Shaders"
-- Customisable blackout and redout
-- Can be disabled and configured for realism (AGSM training, G-suit)
- 
+- The userscript downloads its JavaScript, styles, and Lookout model data from
+  this repository's `main` branch at runtime. Installing it therefore means
+  trusting the code currently published on that branch and GitHub's
+  availability.
+- Lookout asks the browser for camera access when it is enabled in cockpit
+  view. Face tracking is performed in the browser; this project does not send
+  camera frames to a Bespoke Client server. Revoke camera permission in your
+  browser settings to deny access.
+- Map tiles come from the provider selected in Benevolance. Nametags also
+  request GeoFS pilot data to display account IDs.
+- Feature settings remain in the browser's GeoFS `localStorage`; the client
+  does not provide a settings server.
 
-## Contact & [Give Feedback](https://tally.so/r/BzYANK)
-Talk to me via discord, @zetainbeta_43414. I am open to suggestions. Please ensure bugs get to me as soon as noticed. 
+## Development and verification
 
-## Plan
-The vision is an integrated, seamless experience for GeoFS with a modular and scalable design. I have a lot planned and the current structure means it is very easy to extend.
+Source is plain JavaScript with no package manager or build step. The runtime
+entry point is `main.user.js`; it loads `src/main.js`, which then fetches the
+helpers and feature modules from the `main` branch. For local checks, run
+`node --check` on the changed JavaScript files and `git diff --check`.
 
-- Customisable chat filters (remove MRP, show only MRP, highlight vs remove, extra information per message)
-- Customisable Smoke (colours, size, location, toggle keybinds etc) 
-- Customisable map filters
-- Friend lists, favourite locations etc
-- MSFS Style landing stats
-- Higher quality flight recordings
-- Situational Awareness
-> - Extending ability to be able to see more information and stay aware of your surroundings
-> - Flight path vectoras
-> - Target disgnator boxes
-- Integration with other scripts, modified and improved. Integrated with the UI and extended customisability/
-> - Modifiedd Autothrottle Integration + keybinds for mouseless control
-> - Slew mode integration
-> - Aircraft Fuel
-... and so much more to create the best one stop shop for every GeoFS player, regardless of what they are doing.
+There are no automated tests or configured CI workflows. Before publishing
+changes, manually smoke-test startup and the affected features in GeoFS,
+including camera permission behavior if testing Lookout. Review the browser
+console for runtime errors.
 
-If you want me to integrate your script, please DM me on discord!
+## License
 
-----
+Read [`LICENCE`](LICENCE) before using or sharing the project. It restricts
+redistribution, derivative works, and commercial use; this is not an
+unrestricted open-source license. The licence also describes third-party
+components. Review those terms before distributing the code or describing the
+project as generally reusable.
 
-### Credits
-@tylerbmusic on Github for his UI system. Heavily reworked, although at its core, it's his work and it shouldn't go unoticed!
+## Feedback
+
+Use the [feedback form](https://tally.so/r/BzYANK) to report bugs or suggest
+features.

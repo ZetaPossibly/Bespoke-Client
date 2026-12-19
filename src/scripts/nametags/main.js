@@ -25,7 +25,7 @@
     .addItem("Airspeed", "airspeed", "checkbox", true)
     .addItem("Relative Speed", "relSpeed", "checkbox", false)
     .addItem("Row 1 Seperator", "row1Sep", "text", " | ")   
-    .addItem("Row 2 Seperator", "row2Sep", "text", " - ")
+    .addItem("Row 2 Seperator", "row2Sep", "text", "   ")
     .addSlider("Font size", "fontSize", {
       min: 6,
       max: 24,

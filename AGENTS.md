@@ -7,10 +7,10 @@ Read `README.md` and `LICENCE` first.
 
 ## Project at a glance
 
-- **No build step, no package manager, no tests.** Source files are plain JS
-  fetched at runtime from GitHub (`dev` branch raw URLs).
+- **No build step, package manager, automated tests, or CI workflows.** Source
+  files are plain JS fetched at runtime from GitHub (`main` branch raw URLs).
 - `main.user.js` — Tampermonkey entry point. It fetches
-  `src/main.js` from the `dev` branch and injects it as a `<script>`.
+  `src/main.js` from the `main` branch and injects it as a `<script>`.
 - `src/main.js` — bootstrap. Waits until `geofs`, `ui`, `multiplayer`,
   `geofs.api.map` and `geofs.api.viewer` exist. Then loads all `helpers`
   sequentially, then all `scripts` sequentially. Defines the global
@@ -54,8 +54,10 @@ Read `README.md` and `LICENCE` first.
     `geofs.camera.setRotation`.
   - `nametags` — custom multiplayer label content.
   - `overg` — G-force blackout/redout post-process shader.
-  - `spam` — local chat "spam sets" mode (replaces
-    `multiplayer.setChatMessage`).
+  - `spam` — local-only typing practice mode (replaces
+    `multiplayer.setChatMessage` while active; messages are not transmitted).
+  - `christmasSnow` — decorative snow effect.
+  - `smoke` — configurable aircraft smoke effects.
   - `waypoint viz` — Cesium waypoint/path visualizer (`main.js` UI +
     `viz.js` engine).
 - `classified/` — gitignored scratch/prototype scripts and external
@@ -94,9 +96,10 @@ Read `README.md` and `LICENCE` first.
    instance patches. Reapply hooks or patch prototypes.
 6. **Use unique DOM IDs/CSS classes** and namespaced localStorage keys
    (`BUIM` does this automatically). Do not use `GM_*` APIs.
-7. **Publishing:** commit on the `dev` branch. Users load `main.user.js`,
-   which always pulls `src/main.js` and all modules from `dev`. A broken
-   `dev` branch breaks every user immediately. Test before pushing.
+7. **Publishing:** develop and test on `dev`, then merge the release into
+   `main`. The published `main.user.js` and `src/main.js` load runtime code
+   from `main`, not `dev`. Manually smoke-test changes in GeoFS before
+   publishing; syntax checks do not verify runtime behavior.
 
 ## Developing with the MrWade MCP (use heavily)
 
