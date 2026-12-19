@@ -125,16 +125,17 @@
             const mainTitle = title.querySelector(".buim-menu-title-main");
             const subTitle = title.querySelector(".buim-menu-title-sub");
             const phrases = [
-                "is the best dev",
-                "is simply lovely",
-                "is just goated",
-                "is so based",
+                "the best dev",
+                "too lovely",
+                "quite goated",
+                "somewhat based",
+                "immensely chill"
             ];
             let phraseIndex = 0;
             let phraseTimer = null;
 
             mainTitle.textContent = "";
-            for (const word of ["BESPOKE", "ZETA"]) {
+            for (const word of ["BESPOKE", "MADE", "BY", "LORD", "ZETA <3"]) {
                 const wordEl = document.createElement("span");
                 wordEl.className = `buim-title-word buim-title-word-${word.toLowerCase()}`;
                 wordEl.setAttribute("aria-hidden", "true");
