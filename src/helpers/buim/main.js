@@ -57,6 +57,7 @@
         let _isOpen = true;
         let _isBootstrapped = false;
         let _resetMenuHeaderHover = () => {};
+        let _updateMenuFade = () => {};
 
         const _emitter = new MicroEmitter();
 
@@ -265,8 +266,39 @@
             setupMenuTitleHover(mainTitle, subTitle, [titleBar, header]);
             document.body.appendChild(_menuEl);
 
-            syncScrollState();
-            _menuEl.addEventListener("scroll", syncScrollState);
+            // Children blur and fade out as they scroll under the sticky title.
+            let fadeFrame = 0;
+            function updateChildFade() {
+                const barRect = titleBar.getBoundingClientRect();
+                const fadeDistance = (barRect.bottom - barRect.top) * 0.85;
+                for (const child of _menuEl.children) {
+                    if (child === titleBar) continue;
+                    const intoBand =
+                        (barRect.bottom - child.getBoundingClientRect().top) /
+                        fadeDistance;
+                    const t = Math.min(Math.max(intoBand, 0), 1);
+                    child.style.filter = t > 0 ? `blur(${(t * 10).toFixed(2)}px)` : "";
+                    child.style.opacity = t > 0 ? String(1 - t) : "";
+                    child.style.pointerEvents = t >= 1 ? "none" : "";
+                }
+            }
+            function scheduleChildFade() {
+                if (fadeFrame) return;
+                fadeFrame = requestAnimationFrame(() => {
+                    fadeFrame = 0;
+                    updateChildFade();
+                });
+            }
+            _updateMenuFade = () => {
+                cancelAnimationFrame(fadeFrame);
+                fadeFrame = 0;
+                updateChildFade();
+            };
+
+            _updateMenuFade();
+            _menuEl.addEventListener("scroll", scheduleChildFade);
+            _menuEl.addEventListener("click", scheduleChildFade);
+            _menuEl.addEventListener("transitionend", scheduleChildFade);
 
             // Waits for geofs to build the bottom bar
             waitForEl(".geofs-ui-bottom").then((bottomBar) => {
@@ -287,15 +319,11 @@
             });
         }
 
-        function syncScrollState() {
-            _menuEl.classList.toggle("is-scrolled", _menuEl.scrollTop > 0);
-        }
-
         function toggleMenu(o) {
             _isOpen = typeof o === "boolean" ? o : !_isOpen;
 
             _menuEl.style.display = _isOpen ? "block" : "none";
-            syncScrollState();
+            _updateMenuFade();
             if (!_isOpen) _resetMenuHeaderHover();
             document.dispatchEvent(
                 new CustomEvent("buim:menu-toggle", {
