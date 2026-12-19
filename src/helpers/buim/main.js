@@ -253,6 +253,7 @@
                         { href: "https://tally.so/r/BzYANK", target: "_blank" },
                         "Feedback?",
                     ),
+                    el("p", { className: "buim-menu-subtitle" }, "or"),
                     el(
                         "a",
                         { href: "https://github.com/ZetaPossibly/Bespoke-Client/blob/main/main.user.js", target: "_blank" },
@@ -264,9 +265,8 @@
             setupMenuTitleHover(mainTitle, subTitle, [titleBar, header]);
             document.body.appendChild(_menuEl);
 
-            _menuEl.addEventListener("scroll", () => {
-                _menuEl.classList.toggle("is-scrolled", _menuEl.scrollTop > 0);
-            });
+            syncScrollState();
+            _menuEl.addEventListener("scroll", syncScrollState);
 
             // Waits for geofs to build the bottom bar
             waitForEl(".geofs-ui-bottom").then((bottomBar) => {
@@ -287,10 +287,15 @@
             });
         }
 
+        function syncScrollState() {
+            _menuEl.classList.toggle("is-scrolled", _menuEl.scrollTop > 0);
+        }
+
         function toggleMenu(o) {
             _isOpen = typeof o === "boolean" ? o : !_isOpen;
 
             _menuEl.style.display = _isOpen ? "block" : "none";
+            syncScrollState();
             if (!_isOpen) _resetMenuHeaderHover();
             document.dispatchEvent(
                 new CustomEvent("buim:menu-toggle", {

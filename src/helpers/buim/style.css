@@ -26,26 +26,25 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    margin: -18px -12px 0;
     padding: 18px 20px 0;
 }
 
 .buim-menu-title-bar::before {
     content: "";
     position: absolute;
-    inset: 0 0 -22px;
+    inset: 0 0 -28px;
     z-index: -1;
     pointer-events: none;
-    background: rgba(0, 0, 0, 0.78);
-    backdrop-filter: blur(5px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     -webkit-mask-image: linear-gradient(
         to bottom,
-        black calc(100% - 22px),
+        black calc(100% - 28px),
         transparent
     );
     mask-image: linear-gradient(
         to bottom,
-        black calc(100% - 22px),
+        black calc(100% - 28px),
         transparent
     );
     opacity: 0;
