@@ -53,7 +53,9 @@
             }
         }
 
+        const _prefixes = new Set();
         let _menuEl = null;
+        let _ioEl = null;
         let _isOpen = true;
         let _isBootstrapped = false;
         let _resetMenuHeaderHover = () => {};
@@ -136,7 +138,7 @@
             let phraseTimer = null;
 
             mainTitle.textContent = "";
-            for (const word of ["BESPOKE", "LORD ZETA"]) {
+            for (const word of ["BESPOKE", "ZETA"]) {
                 const wordEl = document.createElement("span");
                 wordEl.className = `buim-title-word buim-title-word-${word.toLowerCase()}`;
                 wordEl.setAttribute("aria-hidden", "true");
@@ -204,6 +206,121 @@
             _resetMenuHeaderHover = clearTitleAnimation;
         }
 
+        function prefixOf(key) {
+            const colon = key.indexOf(":");
+            return colon === -1 ? null : key.slice(0, colon);
+        }
+
+        function getSettingKeys() {
+            const keys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (_prefixes.has(prefixOf(key))) keys.push(key);
+            }
+            return keys;
+        }
+
+        function exportSettings() {
+            const settings = {};
+            for (const key of getSettingKeys()) {
+                settings[key] = localStorage.getItem(key);
+            }
+
+            const blob = new Blob([JSON.stringify(settings, null, 2)], {
+                type: "application/json",
+            });
+            const url = URL.createObjectURL(blob);
+            const link = el("a", {
+                href: url,
+                download: "bespoke-client-settings.json",
+            });
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        async function importSettings(file) {
+            let settings;
+            try {
+                settings = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+            } catch {
+                alert("Could not read settings file. It must be valid JSON.");
+                return;
+            }
+
+            if (
+                !settings ||
+                typeof settings !== "object" ||
+                Array.isArray(settings) ||
+                !Object.entries(settings).every(
+                    ([key, value]) =>
+                        _prefixes.has(prefixOf(key)) &&
+                        ["string", "number", "boolean"].includes(typeof value),
+                )
+            ) {
+                alert("This file does not contain valid Bespoke Client settings.");
+                return;
+            }
+
+            if (
+                !window.confirm(
+                    "Replace all current settings with the settings from this file? The page will reload.",
+                )
+            ) {
+                return;
+            }
+
+            for (const key of getSettingKeys()) {
+                localStorage.removeItem(key);
+            }
+            for (const [key, value] of Object.entries(settings)) {
+                localStorage.setItem(key, String(value));
+            }
+            window.location.reload();
+        }
+
+        function createSettingsIo() {
+            const exportBtn = el("button", {
+                className: "buim-btn",
+                textContent: "Export Settings",
+            });
+            exportBtn.addEventListener("click", exportSettings);
+
+            const importBtn = el("button", {
+                className: "buim-btn",
+                textContent: "Import Settings",
+            });
+            const fileInput = el("input", {
+                type: "file",
+                accept: ".json,.txt,application/json,text/plain",
+                className: "buim-file-input",
+            });
+            importBtn.addEventListener("click", () => fileInput.click());
+            fileInput.addEventListener("change", async () => {
+                const file = fileInput.files[0];
+                if (!file) return;
+                await importSettings(file);
+                fileInput.value = "";
+            });
+
+            return el(
+                "div",
+                { className: "buim-settings-io" },
+                el("span", {
+                    className: "buim-io-title",
+                    textContent: "Settings",
+                }),
+                el(
+                    "div",
+                    { className: "buim-row buim-button-row" },
+                    exportBtn,
+                    importBtn,
+                ),
+                fileInput,
+            );
+        }
+
         function bootstrapMenu() {
             if (_isBootstrapped) return;
             _isBootstrapped = true;
@@ -249,6 +366,8 @@
             );
             _menuEl.appendChild(header);
             setupMenuTitleHover(header.querySelector(".buim-menu-title"));
+            _ioEl = createSettingsIo();
+            _menuEl.appendChild(_ioEl);
             document.body.appendChild(_menuEl);
             // Waits for geofs to build the bottom bar
             waitForEl(".geofs-ui-bottom").then((bottomBar) => {
@@ -343,6 +462,7 @@
                     throw new Error("BUIM: name and prefix are required.");
                 this.#name = name;
                 this.#prefix = prefix;
+                _prefixes.add(prefix);
 
                 bootstrapMenu(); // idempotent
                 this.#buildSection();
@@ -430,7 +550,7 @@
                     arrow.textContent = open ? "▾" : "▸";
                 });
 
-                _menuEl.appendChild(this.#sectionEl);
+                _menuEl.insertBefore(this.#sectionEl, _ioEl);
             }
 
             // The reset button always stays last in the section body.
