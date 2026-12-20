@@ -1,29 +1,36 @@
 // ==UserScript==
-// @name         Bespoke Client 
+// @name         Bespoke Client
 // @namespace    http://tampermonkey.net/
-// @version      0.1
+// @version      1.0
 // @description  A bespoke client for GeoFS, by Zeta
 // @author       Zeta
-// @match        https://www.geo-fs.com/geofs.php?v=*
+// @match        https://*.geo-fs.com/geofs.php?v=*
 // @run-at       document-idle
+// @downloadURL  https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/dev/main.user.js
+// @updateURL    https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/dev/main.user.js
 // @grant        none
 // ==/UserScript==
 
-(async function() {
-    "use strict";
-    async function loadClient() {
-        try {
-            const response = await fetch("https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/refs/heads/main/src/main.js");
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const scriptText = await response.text();
-            const scriptEl = document.createElement("script");
-            scriptEl.textContent = scriptText;
-            document.body.appendChild(scriptEl)
-        } catch (err) {
-            alert("Fetch error:", err);
-        }
-    }
+// Loads the latest version of the client.
+await loadClient();
 
-    // >> Loads in the most up-to-date version of the client <<
-    await loadClient() 
-})();
+async function loadClient() {
+    try {
+        const response = await fetch(
+            "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/dev/src/main.js",
+        );
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        const script = document.createElement("script");
+        script.textContent = await response.text();
+        document.body.appendChild(script);
+    } catch (err) {
+        console.error("Bespoke Client failed to load.", err);
+        alert("Bespoke Client could not be loaded.  Please refresh the page. If the error persists past refresh, please take screenshot of the error that appears after this!");
+        alert("Error: ", err);
+        alert(`Check the browser console and take screenshot if you can, and submit this to the developer on discord @zetainbeta_43414!`);
+    }
+}
+
+
