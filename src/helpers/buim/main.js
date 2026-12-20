@@ -54,6 +54,7 @@
         }
 
         const _prefixes = new Set();
+        let _sectionCount = 0;
         let _menuEl = null;
         let _ioEl = null;
         let _isOpen = true;
@@ -86,6 +87,23 @@
                 );
             }
             return node;
+        }
+
+        function createDiscordIcon() {
+            const ns = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(ns, "svg");
+            svg.setAttribute("viewBox", "0 0 24 24");
+            svg.setAttribute("class", "buim-menu-discord-icon");
+            svg.setAttribute("aria-hidden", "true");
+            svg.setAttribute("focusable", "false");
+            const path = document.createElementNS(ns, "path");
+            path.setAttribute("fill", "currentColor");
+            path.setAttribute(
+                "d",
+                "M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z",
+            );
+            svg.appendChild(path);
+            return svg;
         }
 
         function stopKeyPropagation(input) {
@@ -123,7 +141,8 @@
             });
         }
 
-        function setupMenuTitleHover(title) {
+        function setupMenuTitleHover(header) {
+            const title = header.querySelector(".buim-menu-title");
             const mainTitle = title.querySelector(".buim-menu-title-main");
             const subTitle = title.querySelector(".buim-menu-title-sub");
             const phrases = [
@@ -187,7 +206,7 @@
                 subTitle.classList.add("is-cycling");
             }
 
-            title.addEventListener("mouseenter", () => {
+            header.addEventListener("mouseenter", () => {
                 if (phraseTimer) return;
                 mainTitle.classList.remove("is-resetting");
                 mainTitle.classList.add("is-showing-zeta");
@@ -200,10 +219,71 @@
                     animatePhrase();
                 }, 1000);
             });
-            title.addEventListener("mouseleave", animateBackToBespoke);
+            header.addEventListener("mouseleave", animateBackToBespoke);
 
             document.addEventListener("buim:menu-toggle", clearTitleAnimation);
             _resetMenuHeaderHover = clearTitleAnimation;
+        }
+
+        const EXPAND_MS = 320;
+        const EXPAND_EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
+
+        // Animates height and padding together so the panel grows and shrinks
+        // smoothly. CSS height:auto transitions step and stutter, so the size
+        // is measured and driven by the Web Animations API instead.
+        function animateExpand(node, open) {
+            if (node._buimExpand) {
+                node._buimExpand.cancel();
+                node._buimExpand = null;
+            }
+
+            const startCs = getComputedStyle(node);
+            const from = {
+                height: node.getBoundingClientRect().height + "px",
+                paddingTop: startCs.paddingTop,
+                paddingBottom: startCs.paddingBottom,
+                opacity: startCs.opacity,
+            };
+
+            node.classList.toggle("open", open);
+
+            // Measure the open size with inline styles cleared.
+            const inline = {
+                height: node.style.height,
+                paddingTop: node.style.paddingTop,
+                paddingBottom: node.style.paddingBottom,
+                opacity: node.style.opacity,
+            };
+            node.style.height = "auto";
+            node.style.paddingTop = "";
+            node.style.paddingBottom = "";
+            node.style.opacity = "";
+            const endCs = getComputedStyle(node);
+            const to = {
+                height: open ? node.getBoundingClientRect().height + "px" : "0px",
+                paddingTop: open ? endCs.paddingTop : "0px",
+                paddingBottom: open ? endCs.paddingBottom : "0px",
+                opacity: open ? "1" : "0",
+            };
+            node.style.height = inline.height;
+            node.style.paddingTop = inline.paddingTop;
+            node.style.paddingBottom = inline.paddingBottom;
+            node.style.opacity = inline.opacity;
+
+            const anim = node.animate([from, to], {
+                duration: EXPAND_MS,
+                easing: EXPAND_EASE,
+                fill: "both",
+            });
+            node._buimExpand = anim;
+            const done = () => {
+                if (node._buimExpand === anim) node._buimExpand = null;
+                anim.cancel();
+            };
+            anim.onfinish = done;
+            anim.oncancel = () => {
+                if (node._buimExpand === anim) node._buimExpand = null;
+            };
         }
 
         function prefixOf(key) {
@@ -345,7 +425,25 @@
                 el(
                     "p",
                     { className: "buim-menu-subtitle" },
-                    "An Eschaton Project",
+                    el(
+                        "span",
+                        { className: "buim-menu-tagline" },
+                        createDiscordIcon(),
+                        el(
+                            "span",
+                            { className: "buim-menu-tagline-text" },
+                            el(
+                                "span",
+                                { className: "buim-menu-tagline-default" },
+                                "An Eschaton Project",
+                            ),
+                            el(
+                                "span",
+                                { className: "buim-menu-tagline-hover" },
+                                "Discord Server Coming Soon",
+                            ),
+                        ),
+                    ),
                     el("br"),
                     el(
                         "a",
@@ -361,7 +459,7 @@
                 ),
             );
             _menuEl.appendChild(header);
-            setupMenuTitleHover(header.querySelector(".buim-menu-title"));
+            setupMenuTitleHover(header);
             _ioEl = createSettingsIo();
             _menuEl.appendChild(_ioEl);
             document.body.appendChild(_menuEl);
@@ -540,10 +638,15 @@
                     header,
                     this.#bodyEl,
                 );
+                this.#sectionEl.style.setProperty(
+                    "--buim-section-index",
+                    String(_sectionCount++),
+                );
 
                 header.addEventListener("click", () => {
-                    const open = this.#bodyEl.classList.toggle("open");
+                    const open = !this.#bodyEl.classList.contains("open");
                     arrow.textContent = open ? "▾" : "▸";
+                    animateExpand(this.#bodyEl, open);
                 });
 
                 _menuEl.insertBefore(this.#sectionEl, _ioEl);
@@ -999,8 +1102,9 @@
                 );
 
                 header.addEventListener("click", () => {
-                    const isOpen = groupBody.classList.toggle("open");
+                    const isOpen = !groupBody.classList.contains("open");
                     arrow.textContent = isOpen ? "▾" : "▸";
+                    animateExpand(groupBody, isOpen);
                 });
 
                 this.#appendRow(this.#bodyEl, groupEl);
