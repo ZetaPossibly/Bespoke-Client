@@ -58,12 +58,20 @@
         let _isOpen = true;
         let _isBootstrapped = false;
         let _pendingIntro = null;
-        let _resetMenuHeaderHover = () => {};
+        let _menuAnimation = null;
 
         const _emitter = new MicroEmitter();
 
         function toCamel(str) {
             return str.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+        }
+
+        function readCssTime(element, property, fallback) {
+            const raw = getComputedStyle(element).getPropertyValue(property).trim();
+            if (!raw) return fallback;
+            const value = parseFloat(raw);
+            if (!Number.isFinite(value)) return fallback;
+            return raw.endsWith("ms") ? value : value * 1000;
         }
 
         function el(tag, attrs = {}, ...children) {
@@ -123,11 +131,8 @@
                 textContent: MENU_STYLES,
             });
             document.head.appendChild(style);
-            if (_pendingIntro) {
-                const play = _pendingIntro;
-                _pendingIntro = null;
-                play();
-            }
+            _pendingIntro?.();
+            _pendingIntro = null;
         }
         applyLoadedStyles = injectStyles;
 
@@ -146,27 +151,10 @@
             });
         }
 
-        function setupMenuTitleHover(header) {
+        function setupMenuTitle(header) {
             const title = header.querySelector(".buim-menu-title");
             const mainTitle = title.querySelector(".buim-menu-title-main");
             const subTitle = title.querySelector(".buim-menu-title-sub");
-            const subtitle = header.querySelector(".buim-menu-subtitle");
-            const phrases = [
-                "the best dev",
-                "too lovely",
-                "made bespoke client <3",
-                "quite goated",
-                "somewhat based",
-                "immensely chill"
-            ];
-            const introHold = 900;
-            const clientLead = 100;
-            // Durations match the .is-entering animations in style.css.
-            const clientEnter = 1000;
-            const subtitleEnter = 800;
-            let phraseIndex = 0;
-            let phraseTimer = null;
-            let introDone = false;
 
             mainTitle.textContent = "";
             for (const word of ["BY ZETA", "BESPOKE", "ZETA"]) {
@@ -185,31 +173,33 @@
                 mainTitle.appendChild(wordEl);
             }
             mainTitle.setAttribute("aria-label", "BY ZETA");
+            return { mainTitle, subTitle };
+        }
 
-            function clearTitleAnimation() {
-                if (!introDone) return;
+        function setupMenuHover(header, mainTitle, subTitle) {
+            const phrases = [
+                "the best dev",
+                "too lovely",
+                "made bespoke client <3",
+                "quite goated",
+                "somewhat based",
+                "immensely chill"
+            ];
+            let phraseIndex = 0;
+            let phraseTimer = null;
+            let enabled = false;
+
+            function stopPhrases() {
                 clearInterval(phraseTimer);
                 phraseTimer = null;
                 phraseIndex = 0;
-                mainTitle.classList.add("is-resetting");
-                mainTitle.classList.remove("is-showing-zeta");
-                mainTitle.setAttribute("aria-label", "BESPOKE");
-                subTitle.classList.remove("is-cycling");
-                subTitle.textContent = "CLIENT";
-                void mainTitle.offsetWidth;
-                requestAnimationFrame(() =>
-                    mainTitle.classList.remove("is-resetting"),
-                );
             }
 
             function animateBackToBespoke() {
-                if (!introDone) return;
-                clearInterval(phraseTimer);
-                phraseTimer = null;
-                phraseIndex = 0;
+                if (!enabled) return;
+                stopPhrases();
                 subTitle.classList.remove("is-cycling");
                 subTitle.textContent = "CLIENT";
-
                 mainTitle.classList.remove("is-showing-zeta");
                 mainTitle.setAttribute("aria-label", "BESPOKE");
             }
@@ -221,41 +211,8 @@
                 subTitle.classList.add("is-cycling");
             }
 
-            function flipDuration() {
-                const lastLetter = mainTitle.querySelector(
-                    ".buim-title-word-bespoke .buim-title-letter:last-child",
-                );
-                const style = getComputedStyle(lastLetter);
-                const toMs = (value) => {
-                    const first = value.split(",")[0].trim();
-                    return parseFloat(first) * (first.endsWith("ms") ? 1 : 1000);
-                };
-                return toMs(style.transitionDuration) + toMs(style.transitionDelay);
-            }
-
-            function playIntro() {
-                const clientDelay = flipDuration() - clientLead;
-                const subtitleDelay = clientDelay + clientEnter;
-                header.style.setProperty("--buim-client-delay", `${clientDelay}ms`);
-                header.style.setProperty("--buim-subtitle-delay", `${subtitleDelay}ms`);
-
-                setTimeout(() => {
-                    mainTitle.classList.remove("is-intro");
-                    mainTitle.setAttribute("aria-label", "BESPOKE");
-                    subTitle.classList.add("is-entering");
-                    subtitle.classList.add("is-entering");
-
-                    setTimeout(() => {
-                        introDone = true;
-                        subTitle.classList.remove("is-entering");
-                        expandMenu();
-                    }, subtitleDelay + subtitleEnter);
-                }, introHold);
-            }
-
             header.addEventListener("mouseenter", () => {
-                if (!introDone || phraseTimer) return;
-                mainTitle.classList.remove("is-resetting");
+                if (!enabled || phraseTimer) return;
                 mainTitle.classList.add("is-showing-zeta");
                 mainTitle.setAttribute("aria-label", "ZETA");
                 phraseIndex = 0;
@@ -268,9 +225,224 @@
             });
             header.addEventListener("mouseleave", animateBackToBespoke);
 
-            document.addEventListener("buim:menu-toggle", clearTitleAnimation);
-            _resetMenuHeaderHover = clearTitleAnimation;
-            return playIntro;
+            return {
+                enable() {
+                    enabled = true;
+                },
+                disable() {
+                    enabled = false;
+                    stopPhrases();
+                },
+            };
+        }
+
+        function setupMenuAnimation(menu, mainTitle, subTitle, hover) {
+            const bespokeLetters = mainTitle.querySelectorAll(
+                ".buim-title-word-bespoke .buim-title-letter",
+            );
+            let introStarted = false;
+            let introRun = 0;
+            let introTimers = [];
+            let clientCleanup = null;
+            let cancelReveal = null;
+
+            function stopPending() {
+                introRun++;
+                introTimers.forEach(clearTimeout);
+                introTimers = [];
+                if (clientCleanup) clientCleanup();
+                subTitle.classList.remove("is-entering");
+            }
+
+            function resetTitle() {
+                mainTitle.classList.remove("is-intro", "is-showing-zeta");
+                mainTitle.setAttribute("aria-label", "BESPOKE");
+                subTitle.classList.remove("is-cycling", "is-entering");
+                subTitle.textContent = "CLIENT";
+                menu.style.setProperty("--buim-client-delay", "0ms");
+            }
+
+            function resetLayout() {
+                if (cancelReveal) cancelReveal();
+                menu.classList.remove("is-revealing", "is-measuring", "is-starting");
+                menu.classList.add("is-compact");
+                menu.style.height = "";
+                menu.scrollTop = 0;
+            }
+
+            function startClientEntry(delay, onComplete) {
+                const run = introRun;
+                menu.style.setProperty("--buim-client-delay", `${delay}ms`);
+                subTitle.classList.remove("is-entering");
+                void subTitle.offsetWidth;
+                subTitle.classList.add("is-entering");
+
+                let done = false;
+                let fallbackTimer = null;
+
+                function cleanup() {
+                    subTitle.removeEventListener("animationend", onAnimationEnd);
+                    clearTimeout(fallbackTimer);
+                    if (clientCleanup === cleanup) clientCleanup = null;
+                }
+
+                function finish() {
+                    if (done) return;
+                    done = true;
+                    cleanup();
+                    if (run === introRun) onComplete();
+                }
+
+                function onAnimationEnd(e) {
+                    if (e.target === subTitle && e.animationName === "buim-title-enter") {
+                        finish();
+                    }
+                }
+
+                clientCleanup = cleanup;
+                subTitle.addEventListener("animationend", onAnimationEnd);
+                fallbackTimer = setTimeout(
+                    finish,
+                    delay + readCssTime(subTitle, "--buim-client-enter", 1000) + 150,
+                );
+            }
+
+            function flipDuration() {
+                const stagger = readCssTime(menu, "--buim-letter-stagger", 65);
+                const flip = readCssTime(menu, "--buim-letter-flip", 700);
+                return (bespokeLetters.length - 1) * stagger + flip;
+            }
+
+            function reveal(onSettled) {
+                if (!_isOpen) return;
+                if (cancelReveal) cancelReveal();
+
+                const styles = getComputedStyle(menu);
+                const paddingY =
+                    parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+
+                menu.classList.remove("is-revealing", "is-measuring");
+                menu.classList.add("is-compact");
+                menu.style.height = "";
+                menu.scrollTop = 0;
+                const compactHeight = menu.getBoundingClientRect().height;
+
+                // Measure the full layout without starting entrance animations.
+                menu.classList.add("is-measuring");
+                menu.classList.remove("is-compact");
+                const fullHeight = menu.getBoundingClientRect().height;
+                menu.classList.remove("is-measuring");
+                menu.classList.add("is-compact");
+
+                menu.style.height = `${Math.max(0, compactHeight - paddingY)}px`;
+                void menu.offsetHeight;
+
+                let settled = false;
+                let fallbackTimer = null;
+
+                function cleanup() {
+                    menu.removeEventListener("transitionend", onTransitionEnd);
+                    clearTimeout(fallbackTimer);
+                    if (cancelReveal === cancel) cancelReveal = null;
+                }
+
+                function finish() {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    menu.classList.remove("is-revealing", "is-measuring", "is-starting");
+                    menu.style.height = "";
+                    if (typeof onSettled === "function") onSettled();
+                }
+
+                function cancel() {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                }
+
+                function onTransitionEnd(e) {
+                    if (e.target === menu && e.propertyName === "height") finish();
+                }
+
+                cancelReveal = cancel;
+                menu.addEventListener("transitionend", onTransitionEnd);
+                fallbackTimer = setTimeout(
+                    finish,
+                    readCssTime(menu, "--buim-reveal", 700) + 150,
+                );
+
+                menu.classList.add("is-revealing");
+                menu.classList.remove("is-compact");
+                menu.style.height = `${Math.max(0, fullHeight - paddingY)}px`;
+
+                if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                    finish();
+                }
+            }
+
+            function playIntro() {
+                if (introStarted) return;
+                introStarted = true;
+                if (!_isOpen) return;
+
+                hover.disable();
+                stopPending();
+                const run = introRun;
+                mainTitle.classList.add("is-intro");
+                mainTitle.setAttribute("aria-label", "BY ZETA");
+
+                const hold = readCssTime(menu, "--buim-intro-hold", 900);
+                introTimers.push(setTimeout(() => {
+                    if (run !== introRun) return;
+                    mainTitle.classList.remove("is-intro");
+                    mainTitle.setAttribute("aria-label", "BESPOKE");
+                    const clientDelay = Math.max(
+                        0,
+                        flipDuration() - readCssTime(menu, "--buim-client-lead", 100),
+                    );
+                    startClientEntry(clientDelay, () => {
+                        reveal(() => {
+                            if (run === introRun) hover.enable();
+                        });
+                        subTitle.classList.remove("is-entering");
+                    });
+                }, hold));
+            }
+
+            function playReopen() {
+                hover.disable();
+                stopPending();
+                const run = introRun;
+                resetTitle();
+
+                let clientSettled = false;
+                let revealSettled = false;
+                function checkDone() {
+                    if (run === introRun && clientSettled && revealSettled) {
+                        hover.enable();
+                    }
+                }
+
+                reveal(() => {
+                    revealSettled = true;
+                    checkDone();
+                });
+                startClientEntry(0, () => {
+                    subTitle.classList.remove("is-entering");
+                    clientSettled = true;
+                    checkDone();
+                });
+            }
+
+            function reset() {
+                hover.disable();
+                stopPending();
+                resetTitle();
+                resetLayout();
+            }
+
+            return { playIntro, playReopen, reset };
         }
 
         function prefixOf(key) {
@@ -384,37 +556,6 @@
             );
         }
 
-        function expandMenu() {
-            const body = _menuBodyEl;
-            const header = _menuEl.querySelector(".buim-menu-header");
-            const styles = getComputedStyle(_menuEl);
-            const chrome =
-                parseFloat(styles.paddingTop) +
-                parseFloat(styles.paddingBottom) +
-                header.offsetHeight;
-
-            // Measure open first so the 70vh cap sets the real target height.
-            body.style.height = "auto";
-            const target = Math.min(body.offsetHeight, _menuEl.offsetHeight - chrome);
-            body.style.height = "0px";
-            void body.offsetHeight;
-
-            _menuEl.classList.remove("is-loading");
-            void body.offsetHeight;
-            body.style.height = `${target}px`;
-
-            function finishExpand(e) {
-                if (e && (e.target !== body || e.propertyName !== "height")) return;
-                body.removeEventListener("transitionend", finishExpand);
-                body.style.transition = "none";
-                body.style.height = "";
-                void body.offsetHeight;
-                body.style.transition = "";
-            }
-            body.addEventListener("transitionend", finishExpand);
-            setTimeout(finishExpand, 750);
-        }
-
         function bootstrapMenu() {
             if (_isBootstrapped) return;
             _isBootstrapped = true;
@@ -423,7 +564,7 @@
 
             _menuEl = el("div", {
                 id: "buim-menu",
-                className: "buim-menu is-loading",
+                className: "buim-menu is-compact is-starting",
             });
 
             // Header
@@ -479,9 +620,14 @@
             _menuBodyEl.appendChild(_ioEl);
             document.body.appendChild(_menuEl);
 
-            const playIntro = setupMenuTitleHover(header);
-            if (document.getElementById("buim-styles")) playIntro();
-            else _pendingIntro = playIntro;
+            const { mainTitle, subTitle } = setupMenuTitle(header);
+            const hover = setupMenuHover(header, mainTitle, subTitle);
+            _menuAnimation = setupMenuAnimation(_menuEl, mainTitle, subTitle, hover);
+            if (document.getElementById("buim-styles")) {
+                _menuAnimation.playIntro();
+            } else {
+                _pendingIntro = () => _menuAnimation.playIntro();
+            }
 
             // Waits for geofs to build the bottom bar
             waitForEl(".geofs-ui-bottom").then((bottomBar) => {
@@ -503,10 +649,22 @@
         }
 
         function toggleMenu(o) {
+            const wasOpen = _isOpen;
             _isOpen = typeof o === "boolean" ? o : !_isOpen;
 
             _menuEl.style.display = _isOpen ? "block" : "none";
-            if (!_isOpen) _resetMenuHeaderHover();
+            if (_isOpen) {
+                if (!wasOpen) {
+                    if (document.getElementById("buim-styles")) {
+                        _menuAnimation?.playReopen();
+                    } else {
+                        _pendingIntro = () => _menuAnimation?.playReopen();
+                    }
+                }
+            } else if (wasOpen) {
+                _menuAnimation?.reset();
+                _pendingIntro = null;
+            }
             document.dispatchEvent(
                 new CustomEvent("buim:menu-toggle", {
                     detail: { open: _isOpen },

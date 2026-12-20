@@ -1,6 +1,17 @@
 @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&display=swap');
 
 .buim-menu {
+    --buim-radius: 8px;
+    --buim-radius-compact: 20px;
+    --buim-letter-flip: 700ms;
+    --buim-letter-stagger: 65ms;
+    --buim-client-enter: 1000ms;
+    --buim-client-lead: 100ms;
+    --buim-tagline-enter: 800ms;
+    --buim-reveal: 700ms;
+    --buim-intro-hold: 900ms;
+    --buim-section-enter: 1000ms;
+    --buim-section-stagger: 70ms;
     position: absolute;
     left: 0.625rem;
     top: 3.125rem;
@@ -15,11 +26,21 @@
     padding: 18px 12px 12px;
     backdrop-filter: blur(5px);
     color: white;
-    border-radius: 8px;
+    border-radius: var(--buim-radius);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
     scrollbar-color: slategrey transparent;
     scrollbar-width: thin;
     text-align: center;
+}
+
+.buim-menu.is-compact {
+    border-radius: var(--buim-radius-compact);
+}
+.buim-menu.is-revealing {
+    overflow: hidden;
+    transition:
+        height var(--buim-reveal) ease-in-out,
+        border-radius var(--buim-reveal) ease-in-out;
 }
 
 .buim-menu-header {
@@ -29,25 +50,18 @@
 .buim-menu-body {
     overflow: hidden;
 }
-.buim-menu.is-loading .buim-menu-body {
+.buim-menu.is-compact .buim-menu-body {
     height: 0;
+    visibility: hidden;
 }
-.buim-menu:not(.is-loading) .buim-menu-body {
-    transition: height 700ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.buim-menu-title-main {
-    animation: buim-title-enter 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.buim-menu.is-loading .buim-menu-title-sub,
-.buim-menu.is-loading .buim-menu-subtitle {
+.buim-menu.is-compact .buim-menu-title-sub {
     opacity: 0;
 }
 .buim-menu-title-sub.is-entering {
-    animation: buim-title-enter 1000ms cubic-bezier(0.22, 1, 0.36, 1) var(--buim-client-delay, 0ms) both;
+    animation: buim-title-enter var(--buim-client-enter) cubic-bezier(0.22, 1, 0.36, 1) var(--buim-client-delay, 0ms) both;
 }
-.buim-menu-subtitle.is-entering {
-    animation: buim-title-enter 800ms cubic-bezier(0.22, 1, 0.36, 1) var(--buim-subtitle-delay, 0ms) both;
+.buim-menu.is-starting .buim-menu-title-main {
+    animation: buim-title-enter 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes buim-title-enter {
@@ -59,6 +73,20 @@
 
     to {
         opacity: 1;
+        transform: translateY(0) scale(1);
+        filter: blur(0);
+    }
+}
+
+@keyframes buim-tagline-enter {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.96);
+        filter: blur(7px);
+    }
+
+    to {
+        opacity: 0.6;
         transform: translateY(0) scale(1);
         filter: blur(0);
     }
@@ -83,9 +111,6 @@
     letter-spacing: -0.01em;
     line-height: 0.95;
     text-shadow: none;
-    transition:
-        font-size 300ms cubic-bezier(0.25, 1, 0.5, 1),
-        letter-spacing 300ms ease;
 }
 .buim-menu-title-sub {
     display: flex;
@@ -117,10 +142,12 @@
     display: inline-block;
     transform-origin: center;
     backface-visibility: hidden;
+}
+.buim-menu-title-main:not(.is-intro) .buim-title-letter {
     transition:
-        transform 700ms cubic-bezier(0.55, 0.05, 0.3, 0.95),
+        transform var(--buim-letter-flip) cubic-bezier(0.55, 0.05, 0.3, 0.95),
         opacity 300ms ease;
-    transition-delay: calc(var(--letter-index) * 65ms);
+    transition-delay: calc(var(--letter-index) * var(--buim-letter-stagger));
 }
 .buim-title-word-zeta .buim-title-letter,
 .buim-title-word-by-zeta .buim-title-letter {
@@ -140,9 +167,6 @@
 .buim-title-word-bespoke .buim-title-letter {
     opacity: 1;
     transform: rotateY(0);
-}
-.buim-menu-title-main.is-resetting .buim-title-letter {
-    transition: none;
 }
 .buim-menu-title-sub.is-cycling {
     animation: buim-title-sub-cycle 1000ms ease both;
@@ -177,6 +201,13 @@
     margin: 0;
     font-style: italic;
     opacity: 0.6;
+    animation: buim-tagline-enter var(--buim-tagline-enter) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.buim-menu.is-compact .buim-menu-subtitle {
+    display: none;
+}
+.buim-menu.is-measuring .buim-menu-subtitle {
+    animation: none;
 }
 .buim-menu-subtitle a {
     color: inherit;
@@ -224,9 +255,13 @@
     background: linear-gradient(to bottom, black 0%, rgba(0, 0, 0, 0));
     backdrop-filter: blur(10px);
 
-    animation: buim-section-in 1000ms cubic-bezier(0.22, 1, 0.36, 1) both;
-    animation-delay: calc(var(--buim-section-index, 0) * 70ms);
+    animation: buim-section-in var(--buim-section-enter) cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--buim-section-index, 0) * var(--buim-section-stagger));
     will-change: opacity, transform, filter;
+}
+.buim-menu.is-compact .buim-section,
+.buim-menu.is-measuring .buim-section {
+    animation: none;
 }
 
 @keyframes buim-section-in {
@@ -249,8 +284,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .buim-section {
+    .buim-section,
+    .buim-menu-subtitle,
+    .buim-menu-title-sub.is-entering,
+    .buim-menu.is-starting .buim-menu-title-main {
         animation: none;
+    }
+
+    .buim-menu.is-revealing {
+        transition: none;
     }
 }
 
