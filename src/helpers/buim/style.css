@@ -7,7 +7,6 @@
     --buim-letter-flip: 700ms;
     --buim-letter-stagger: 65ms;
     --buim-client-enter: 1000ms;
-    --buim-client-lead: -300ms;
     --buim-tagline-enter: 200ms;
     --buim-reveal: 700ms;
     --buim-intro-hold: 700ms;
@@ -63,7 +62,7 @@
     opacity: 0;
 }
 .buim-menu-title-sub.is-entering {
-    animation: buim-title-enter var(--buim-client-enter) cubic-bezier(0.22, 1, 0.36, 1) var(--buim-client-delay, 0ms) both;
+    animation: buim-title-enter var(--buim-client-enter) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .buim-menu.is-starting .buim-menu-title-main {
     animation: buim-title-enter 650ms cubic-bezier(0.22, 1, 0.36, 1) both;

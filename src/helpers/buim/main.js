@@ -237,9 +237,6 @@
         }
 
         function setupMenuAnimation(menu, mainTitle, subTitle, hover) {
-            const bespokeLetters = mainTitle.querySelectorAll(
-                ".buim-title-word-bespoke .buim-title-letter",
-            );
             let introStarted = false;
             let introRun = 0;
             let introTimers = [];
@@ -259,7 +256,6 @@
                 mainTitle.setAttribute("aria-label", "BESPOKE");
                 subTitle.classList.remove("is-cycling", "is-entering");
                 subTitle.textContent = "CLIENT";
-                menu.style.setProperty("--buim-client-delay", "0ms");
             }
 
             function resetLayout() {
@@ -270,9 +266,8 @@
                 menu.scrollTop = 0;
             }
 
-            function startClientEntry(delay, onComplete) {
+            function startClientEntry(onComplete) {
                 const run = introRun;
-                menu.style.setProperty("--buim-client-delay", `${delay}ms`);
                 subTitle.classList.remove("is-entering");
                 void subTitle.offsetWidth;
                 subTitle.classList.add("is-entering");
@@ -303,14 +298,8 @@
                 subTitle.addEventListener("animationend", onAnimationEnd);
                 fallbackTimer = setTimeout(
                     finish,
-                    delay + readCssTime(subTitle, "--buim-client-enter", 1000) + 150,
+                    readCssTime(subTitle, "--buim-client-enter", 1000) + 150,
                 );
-            }
-
-            function flipDuration() {
-                const stagger = readCssTime(menu, "--buim-letter-stagger", 65);
-                const flip = readCssTime(menu, "--buim-letter-flip", 700);
-                return (bespokeLetters.length - 1) * stagger + flip;
             }
 
             function reveal(onSettled) {
@@ -397,11 +386,7 @@
                     if (run !== introRun) return;
                     mainTitle.classList.remove("is-intro");
                     mainTitle.setAttribute("aria-label", "BESPOKE");
-                    const clientDelay = Math.max(
-                        0,
-                        flipDuration() - readCssTime(menu, "--buim-client-lead", 100),
-                    );
-                    startClientEntry(clientDelay, () => {
+                    startClientEntry(() => {
                         reveal(() => {
                             if (run === introRun) hover.enable();
                         });
@@ -428,7 +413,7 @@
                     revealSettled = true;
                     checkDone();
                 });
-                startClientEntry(0, () => {
+                startClientEntry(() => {
                     subTitle.classList.remove("is-entering");
                     clientSettled = true;
                     checkDone();

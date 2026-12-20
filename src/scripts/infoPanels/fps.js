@@ -10,7 +10,7 @@
       fps: "FPS",
     },
 
-    cssText: "top: 145px; right: 10px; font-size: 14px; padding: 5px 10px;",
+    cssText: "top: 150px; right: 10px; font-size: 14px; padding: 5px 10px;",
   });
 
   function updateFPS() {
