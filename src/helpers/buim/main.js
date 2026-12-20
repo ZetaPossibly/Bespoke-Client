@@ -427,21 +427,18 @@
                     { className: "buim-menu-subtitle" },
                     el(
                         "span",
-                        { className: "buim-menu-tagline" },
-                        createDiscordIcon(),
+                        { className: "buim-menu-tagline-text" },
                         el(
                             "span",
-                            { className: "buim-menu-tagline-text" },
-                            el(
-                                "span",
-                                { className: "buim-menu-tagline-default" },
-                                "An Eschaton Project",
-                            ),
-                            el(
-                                "span",
-                                { className: "buim-menu-tagline-hover" },
-                                "Discord Server Coming Soon",
-                            ),
+                            { className: "buim-menu-tagline-default" },
+                            createDiscordIcon(),
+                            "An Eschaton Project",
+                        ),
+                        el(
+                            "span",
+                            { className: "buim-menu-tagline-hover" },
+                            createDiscordIcon(),
+                            "Discord Server Coming Soon",
                         ),
                     ),
                     el("br"),
