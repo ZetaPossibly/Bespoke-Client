@@ -3,11 +3,11 @@
 
 .buim-menu {
     --buim-radius: 8px;
-    --buim-radius-compact: 50px;
+    --buim-radius-compact: 30px;
     --buim-letter-flip: 700ms;
     --buim-letter-stagger: 65ms;
     --buim-client-enter: 1000ms;
-    --buim-client-lead: 1ms;
+    --buim-client-lead: -300ms;
     --buim-tagline-enter: 200ms;
     --buim-reveal: 700ms;
     --buim-intro-hold: 700ms;
@@ -39,7 +39,7 @@
 }
 
 .buim-menu.is-compact {
-    border-radius: var(--buim-radius-compact);
+    border-radius: var(--buim-radius) var(--buim-radius) var(--buim-radius-compact) var(--buim-radius-compact);
 }
 .buim-menu.is-revealing {
     overflow: hidden;
