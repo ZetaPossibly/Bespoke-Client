@@ -515,11 +515,11 @@
                 className: "buim-btn",
                 textContent: "Import",
             });
-            const fileInput = el("input", {
-                type: "file",
-                accept: ".json,.txt,application/json,text/plain",
-                className: "buim-file-input",
-            });
+            // const fileInput = el("input", {
+            //     type: "file",
+            //     accept: ".json,.txt,application/json,text/plain",
+            //     className: "buim-file-input",
+            // });
             importBtn.addEventListener("click", () => fileInput.click());
             fileInput.addEventListener("change", async () => {
                 const file = fileInput.files[0];
