@@ -1,15 +1,16 @@
 @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Tilt+Warp&display=swap');
 
 .buim-menu {
     --buim-radius: 8px;
-    --buim-radius-compact: 20px;
+    --buim-radius-compact: 50px;
     --buim-letter-flip: 700ms;
     --buim-letter-stagger: 65ms;
     --buim-client-enter: 1000ms;
-    --buim-client-lead: 100ms;
-    --buim-tagline-enter: 800ms;
+    --buim-client-lead: 1ms;
+    --buim-tagline-enter: 200ms;
     --buim-reveal: 700ms;
-    --buim-intro-hold: 900ms;
+    --buim-intro-hold: 700ms;
     --buim-section-enter: 1000ms;
     --buim-section-stagger: 70ms;
     position: absolute;
@@ -29,8 +30,12 @@
     border-radius: var(--buim-radius);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
     scrollbar-color: slategrey transparent;
-    scrollbar-width: none;
+    scrollbar-width: none; /* Firefox, Safari 18.2+, Chromium 121+ */
+    -ms-overflow-style: none;  /* Internet Explorer 10+ */
     text-align: center;
+}
+.buim-menu::-webkit-scrollbar { 
+    display: none;  /* Older Safari and Chromium */
 }
 
 .buim-menu.is-compact {
@@ -105,7 +110,7 @@
     text-align: center;
 }
 .buim-menu-title-main {
-    font-family: 'Montserrat', 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
+    font-family: 'Tilt Warp', 'Montserrat', 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
     font-size: 2.7rem;
     font-weight: 900;
     letter-spacing: -0.01em;
