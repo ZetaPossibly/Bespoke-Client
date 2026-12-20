@@ -104,6 +104,10 @@
                 color: rgb(255, 193, 7) !important;
             }
 
+            .mdl-button--raised.mdl-button--colored {
+                background-color: rgb(10 95 141);
+            }
+
             .slider label {
                 color: #d2d2d2ff;
             }

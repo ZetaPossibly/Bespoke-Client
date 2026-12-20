@@ -1,8 +1,8 @@
-# Bespoke Client
+![alt text](images/Title.png)
 __*(Alpha)*__ v1
 
-> # An Eschaton Project.
-> Made by zeta.
+> _An Eschaton Project._
+> _Made by zeta._
 
 ## What is it?
 
