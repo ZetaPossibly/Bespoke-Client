@@ -520,13 +520,13 @@
             //     accept: ".json,.txt,application/json,text/plain",
             //     className: "buim-file-input",
             // });
-            importBtn.addEventListener("click", () => fileInput.click());
-            fileInput.addEventListener("change", async () => {
-                const file = fileInput.files[0];
-                if (!file) return;
-                await importSettings(file);
-                fileInput.value = "";
-            });
+            // importBtn.addEventListener("click", () => fileInput.click());
+            // fileInput.addEventListener("change", async () => {
+            //     const file = fileInput.files[0];
+            //     if (!file) return;
+            //     await importSettings(file);
+            //     fileInput.value = "";
+            // });
 
             return el(
                 "div",
@@ -537,7 +537,7 @@
                     exportBtn,
                     importBtn,
                 ),
-                fileInput,
+                // fileInput,
             );
         }
 
