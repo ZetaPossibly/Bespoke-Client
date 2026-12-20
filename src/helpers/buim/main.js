@@ -234,22 +234,23 @@
             }
 
             function playIntro() {
-                const flip = flipDuration();
-                const clientAt = introHold + flip - clientLead;
-                const subtitleAt = clientAt + clientEnter;
-                const expandAt = subtitleAt + subtitleEnter;
+                const clientDelay = flipDuration() - clientLead;
+                const subtitleDelay = clientDelay + clientEnter;
+                header.style.setProperty("--buim-client-delay", `${clientDelay}ms`);
+                header.style.setProperty("--buim-subtitle-delay", `${subtitleDelay}ms`);
 
                 setTimeout(() => {
                     mainTitle.classList.remove("is-intro");
                     mainTitle.setAttribute("aria-label", "BESPOKE");
+                    subTitle.classList.add("is-entering");
+                    subtitle.classList.add("is-entering");
+
+                    setTimeout(() => {
+                        introDone = true;
+                        subTitle.classList.remove("is-entering");
+                        expandMenu();
+                    }, subtitleDelay + subtitleEnter);
                 }, introHold);
-                setTimeout(() => subTitle.classList.add("is-entering"), clientAt);
-                setTimeout(() => subtitle.classList.add("is-entering"), subtitleAt);
-                setTimeout(() => {
-                    introDone = true;
-                    subTitle.classList.remove("is-entering");
-                    _menuEl.classList.remove("is-loading");
-                }, expandAt);
             }
 
             header.addEventListener("mouseenter", () => {
@@ -381,6 +382,37 @@
                 ),
                 fileInput,
             );
+        }
+
+        function expandMenu() {
+            const body = _menuBodyEl;
+            const header = _menuEl.querySelector(".buim-menu-header");
+            const styles = getComputedStyle(_menuEl);
+            const chrome =
+                parseFloat(styles.paddingTop) +
+                parseFloat(styles.paddingBottom) +
+                header.offsetHeight;
+
+            // Measure open first so the 70vh cap sets the real target height.
+            body.style.height = "auto";
+            const target = Math.min(body.offsetHeight, _menuEl.offsetHeight - chrome);
+            body.style.height = "0px";
+            void body.offsetHeight;
+
+            _menuEl.classList.remove("is-loading");
+            void body.offsetHeight;
+            body.style.height = `${target}px`;
+
+            function finishExpand(e) {
+                if (e && (e.target !== body || e.propertyName !== "height")) return;
+                body.removeEventListener("transitionend", finishExpand);
+                body.style.transition = "none";
+                body.style.height = "";
+                void body.offsetHeight;
+                body.style.transition = "";
+            }
+            body.addEventListener("transitionend", finishExpand);
+            setTimeout(finishExpand, 750);
         }
 
         function bootstrapMenu() {

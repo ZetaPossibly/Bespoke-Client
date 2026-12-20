@@ -28,10 +28,12 @@
 
 .buim-menu-body {
     overflow: hidden;
-    transition: height 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .buim-menu.is-loading .buim-menu-body {
     height: 0;
+}
+.buim-menu:not(.is-loading) .buim-menu-body {
+    transition: height 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .buim-menu-title-main {
@@ -42,10 +44,10 @@
     opacity: 0;
 }
 .buim-menu-title-sub.is-entering {
-    animation: buim-title-enter 1000ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: buim-title-enter 1000ms cubic-bezier(0.22, 1, 0.36, 1) var(--buim-client-delay, 0ms) both;
 }
 .buim-menu-subtitle.is-entering {
-    animation: buim-title-enter 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: buim-title-enter 800ms cubic-bezier(0.22, 1, 0.36, 1) var(--buim-subtitle-delay, 0ms) both;
 }
 
 @keyframes buim-title-enter {
