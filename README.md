@@ -61,7 +61,7 @@ If you want me to integrate your script, please DM me on discord @zetainbeta_434
 ## Privacy and network behavior
 
 - The userscript downloads its JavaScript, styles, and Lookout model data from
-  this repository's `dev` branch at runtime. Installing it means trusting the
+  this repository's `main` branch at runtime. Installing it means trusting the
   code currently published on that branch and GitHub's availability.
 - Lookout asks the browser for camera access when enabled in cockpit view.
   Face tracking is performed in the browser.
