@@ -6,8 +6,8 @@
 // @author       Zeta
 // @match        https://*.geo-fs.com/geofs.php?v=*
 // @run-at       document-idle
-// @downloadURL  https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/main.user.js
-// @updateURL    https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/main.user.js
+// @downloadURL  https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/dev/main.user.js
+// @updateURL    https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/dev/main.user.js
 // @grant        none
 // ==/UserScript==
 
@@ -17,7 +17,7 @@ await loadClient();
 async function loadClient() {
     try {
         const response = await fetch(
-            "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/src/main.js",
+            "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/dev/src/main.js",
         );
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);

@@ -359,7 +359,7 @@
                     " - ",
                     el(
                         "a",
-                        { href: "https://github.com/ZetaPossibly/Bespoke-Client/blob/main/main.user.js", target: "_blank" },
+                        { href: "https://github.com/ZetaPossibly/Bespoke-Client/blob/dev/main.user.js", target: "_blank" },
                         "Share?",
                     ),
                 ),

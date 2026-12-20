@@ -4,22 +4,39 @@ __*(Alpha)*__ v1
 > # An Eschaton Project.
 > Made by zeta.
 
-----
-## Installaton
+## Install Bespoke Client
 
-Bespoke Client is a script for GeoFS. Tampermonkey is reccomended. Unsure how to install the script? Check out the guide at INSTALLATION.MD
+You do not need to be a developer. Bespoke Client is an add-on script for the
+GeoFS website.
+
+1. **Install Tampermonkey**, the browser add-on that runs user scripts:
+   [Chrome / Chromium](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo)
+   or [Firefox](https://addons.mozilla.org/en-US/firefox/addon/tampermonkey/).
+2. **Install Bespoke Client:** open the
+   [Bespoke Client install script](https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/dev/main.user.js).
+   Tampermonkey will show an install page; choose **Install**.
+3. **Open or refresh GeoFS** at [geo-fs.com](https://www.geo-fs.com/). Click
+   **BESPOKE** in the in-game controls to open the menu, then turn on the
+   sections you want.
+
+If clicking the install link shows code instead, make sure Tampermonkey is
+installed and enabled, then open the link again. For help or to report a
+problem, use the [feedback form](https://tally.so/r/BzYANK).
 
 ## What is it?
 
-Bespoke Client is a community-made userscript that adds many features to GeoFS.
-Some features may stop working when GeoFS updates. Here are the included features
+Bespoke Client is a community-made userscript that adds optional interface
+and flight-simulation features to GeoFS. Some features may stop working when
+GeoFS updates.
+
+## Included features
 
 - **Bespoke UI Manager (BUIM):** floating, configurable sections with saved
   settings, import/export, shortcuts, sliders, and color controls.
 - **Benevolance:** interface styling, map tile-style selection, and player
   marker/model filtering.
 - **Lookout:** optional webcam head tracking and level-horizon assistance for
-  cockpit view (fully local)
+  cockpit view. Face tracking runs locally in the browser.
 - **Freelook:** orbit camera controls.
 - **Information Panels:** flight details, FPS, and a missile list.
 - **Waypoint Visualizer:** route and waypoint display, styling, altitude
@@ -32,20 +49,30 @@ Some features may stop working when GeoFS updates. Here are the included feature
   messages are displayed locally and are not sent through multiplayer chat.
 - **Christmas Snow:** optional decorative snow effects.
 
-Features may conflict with other userscripts that modify the same game functions.
-Please disable any similar scripts.
+Features may conflict with other userscripts that modify the same game
+functions. Please disable similar scripts.
+
+## Updates and compatibility
+
+The userscript, bootstrap, helpers, and feature scripts all load directly
+from this repository's `dev` branch. Changes pushed to `dev` are used
+immediately by installed clients. The script runs on
+`https://*.geo-fs.com/geofs.php?v=*` and depends on GeoFS runtime APIs, so
+changes to GeoFS can affect compatibility.
 
 ## Privacy and network behavior
 
 - The userscript downloads its JavaScript, styles, and Lookout model data from
-  this repository at runtime. Installing it therefore means trusting the code
-  currently published on that branch and GitHub's availability.
-- Lookout asks the browser for camera access when it is enabled in cockpit
-  view. Face tracking is performed in the browser; this project does not send
-  camera frames anywhere. Revoke camera permission in your browser settings to
-  deny access.
-- Feature settings remain in the browser's GeoFS `localStorage` and will not
-  automatically sync between GeoFS 3.9 and 4.0.
+  this repository's `dev` branch at runtime. Installing it means trusting the
+  code currently published on that branch and GitHub's availability.
+- Lookout asks the browser for camera access when enabled in cockpit view.
+  Face tracking is performed in the browser; this project does not send
+  camera frames to a Bespoke Client server. Revoke camera permission in your
+  browser settings to deny access.
+- Map tiles come from the provider selected in Benevolance. Nametags also
+  request GeoFS pilot data to display account IDs.
+- Feature settings are stored in the browser's GeoFS `localStorage` and do
+  not automatically sync between GeoFS 3.9 and 4.0.
 
 ## License
 

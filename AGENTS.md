@@ -8,9 +8,9 @@ Read `README.md` and `LICENCE` first.
 ## Project at a glance
 
 - **No build step, package manager, automated tests, or CI workflows.** Source
-  files are plain JS fetched at runtime from GitHub (`main` branch raw URLs).
+  files are plain JS fetched at runtime from GitHub (`dev` branch raw URLs).
 - `main.user.js` — Tampermonkey entry point. It fetches
-  `src/main.js` from the `main` branch and injects it as a `<script>`.
+  `src/main.js` from the `dev` branch and injects it as a `<script>`.
 - `src/main.js` — bootstrap. Waits until `geofs`, `ui`, `multiplayer`,
   `geofs.api.map` and `geofs.api.viewer` exist. Then loads all `helpers`
   sequentially, then all `scripts` sequentially. Defines the global
@@ -96,10 +96,10 @@ Read `README.md` and `LICENCE` first.
    instance patches. Reapply hooks or patch prototypes.
 6. **Use unique DOM IDs/CSS classes** and namespaced localStorage keys
    (`BUIM` does this automatically). Do not use `GM_*` APIs.
-7. **Publishing:** develop and test on `dev`, then merge the release into
-   `main`. The published `main.user.js` and `src/main.js` load runtime code
-   from `main`, not `dev`. Manually smoke-test changes in GeoFS before
-   publishing; syntax checks do not verify runtime behavior.
+7. **Publishing:** all installed clients load `main.user.js`, `src/main.js`,
+   and feature modules from `dev`. Changes pushed to `dev` therefore affect
+   users immediately. Manually smoke-test changes in GeoFS before publishing;
+   syntax checks do not verify runtime behavior.
 
 ## Developing with the MrWade MCP (use heavily)
 
