@@ -4,25 +4,6 @@ __*(Alpha)*__ v1
 > # An Eschaton Project.
 > Made by zeta.
 
-## Install Bespoke Client
-
-You do not need to be a developer. Bespoke Client is an add-on script for the
-GeoFS website.
-
-1. **Install Tampermonkey**, the browser add-on that runs user scripts:
-   [Chrome / Chromium](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo)
-   or [Firefox](https://addons.mozilla.org/en-US/firefox/addon/tampermonkey/).
-2. **Install Bespoke Client:** open the
-   [Bespoke Client install script](https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/dev/main.user.js).
-   Tampermonkey will show an install page; choose **Install**.
-3. **Open or refresh GeoFS** at [geo-fs.com](https://www.geo-fs.com/). Click
-   **BESPOKE** in the in-game controls to open the menu, then turn on the
-   sections you want.
-
-If clicking the install link shows code instead, make sure Tampermonkey is
-installed and enabled, then open the link again. For help or to report a
-problem, use the [feedback form](https://tally.so/r/BzYANK).
-
 ## What is it?
 
 Bespoke Client is a community-made userscript that adds optional interface
@@ -51,14 +32,6 @@ GeoFS updates.
 
 Features may conflict with other userscripts that modify the same game
 functions. Please disable similar scripts.
-
-## Updates and compatibility
-
-The userscript, bootstrap, helpers, and feature scripts all load directly
-from this repository's `dev` branch. Changes pushed to `dev` are used
-immediately by installed clients. The script runs on
-`https://*.geo-fs.com/geofs.php?v=*` and depends on GeoFS runtime APIs, so
-changes to GeoFS can affect compatibility.
 
 ## Plan
 The vision is an integrated, seamless experience for GeoFS with a modular and scalable design. I have a lot planned and the current structure means it is very easy to extend.
