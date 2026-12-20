@@ -53,9 +53,11 @@
         const _prefixes = new Set();
         let _sectionCount = 0;
         let _menuEl = null;
+        let _menuBodyEl = null;
         let _ioEl = null;
         let _isOpen = true;
         let _isBootstrapped = false;
+        let _pendingIntro = null;
         let _resetMenuHeaderHover = () => {};
 
         const _emitter = new MicroEmitter();
@@ -121,6 +123,11 @@
                 textContent: MENU_STYLES,
             });
             document.head.appendChild(style);
+            if (_pendingIntro) {
+                const play = _pendingIntro;
+                _pendingIntro = null;
+                play();
+            }
         }
         applyLoadedStyles = injectStyles;
 
@@ -143,6 +150,7 @@
             const title = header.querySelector(".buim-menu-title");
             const mainTitle = title.querySelector(".buim-menu-title-main");
             const subTitle = title.querySelector(".buim-menu-title-sub");
+            const subtitle = header.querySelector(".buim-menu-subtitle");
             const phrases = [
                 "the best dev",
                 "too lovely",
@@ -151,27 +159,35 @@
                 "somewhat based",
                 "immensely chill"
             ];
+            const introHold = 900;
+            const clientLead = 100;
+            // Durations match the .is-entering animations in style.css.
+            const clientEnter = 1000;
+            const subtitleEnter = 800;
             let phraseIndex = 0;
             let phraseTimer = null;
+            let introDone = false;
 
             mainTitle.textContent = "";
-            for (const word of ["BESPOKE", "ZETA"]) {
+            for (const word of ["BY ZETA", "BESPOKE", "ZETA"]) {
                 const wordEl = document.createElement("span");
-                wordEl.className = `buim-title-word buim-title-word-${word.toLowerCase()}`;
+                const slug = word.toLowerCase().replace(/\s+/g, "-");
+                wordEl.className = `buim-title-word buim-title-word-${slug}`;
                 wordEl.setAttribute("aria-hidden", "true");
                 [...word].forEach((letter, index) => {
                     const letterEl = el("span", {
                         className: "buim-title-letter",
-                        textContent: letter,
+                        textContent: letter === " " ? "\u00a0" : letter,
                     });
                     letterEl.style.setProperty("--letter-index", `${index}`);
                     wordEl.appendChild(letterEl);
                 });
                 mainTitle.appendChild(wordEl);
             }
-            mainTitle.setAttribute("aria-label", "BESPOKE");
+            mainTitle.setAttribute("aria-label", "BY ZETA");
 
             function clearTitleAnimation() {
+                if (!introDone) return;
                 clearInterval(phraseTimer);
                 phraseTimer = null;
                 phraseIndex = 0;
@@ -187,6 +203,7 @@
             }
 
             function animateBackToBespoke() {
+                if (!introDone) return;
                 clearInterval(phraseTimer);
                 phraseTimer = null;
                 phraseIndex = 0;
@@ -204,8 +221,39 @@
                 subTitle.classList.add("is-cycling");
             }
 
+            function flipDuration() {
+                const lastLetter = mainTitle.querySelector(
+                    ".buim-title-word-bespoke .buim-title-letter:last-child",
+                );
+                const style = getComputedStyle(lastLetter);
+                const toMs = (value) => {
+                    const first = value.split(",")[0].trim();
+                    return parseFloat(first) * (first.endsWith("ms") ? 1 : 1000);
+                };
+                return toMs(style.transitionDuration) + toMs(style.transitionDelay);
+            }
+
+            function playIntro() {
+                const flip = flipDuration();
+                const clientAt = introHold + flip - clientLead;
+                const subtitleAt = clientAt + clientEnter;
+                const expandAt = subtitleAt + subtitleEnter;
+
+                setTimeout(() => {
+                    mainTitle.classList.remove("is-intro");
+                    mainTitle.setAttribute("aria-label", "BESPOKE");
+                }, introHold);
+                setTimeout(() => subTitle.classList.add("is-entering"), clientAt);
+                setTimeout(() => subtitle.classList.add("is-entering"), subtitleAt);
+                setTimeout(() => {
+                    introDone = true;
+                    subTitle.classList.remove("is-entering");
+                    _menuEl.classList.remove("is-loading");
+                }, expandAt);
+            }
+
             header.addEventListener("mouseenter", () => {
-                if (phraseTimer) return;
+                if (!introDone || phraseTimer) return;
                 mainTitle.classList.remove("is-resetting");
                 mainTitle.classList.add("is-showing-zeta");
                 mainTitle.setAttribute("aria-label", "ZETA");
@@ -221,6 +269,7 @@
 
             document.addEventListener("buim:menu-toggle", clearTitleAnimation);
             _resetMenuHeaderHover = clearTitleAnimation;
+            return playIntro;
         }
 
         function prefixOf(key) {
@@ -342,7 +391,7 @@
 
             _menuEl = el("div", {
                 id: "buim-menu",
-                className: "buim-menu",
+                className: "buim-menu is-loading",
             });
 
             // Header
@@ -352,7 +401,7 @@
                 el(
                     "h3",
                     { className: "buim-menu-title" },
-                    el("span", { className: "buim-menu-title-main" }, "BESPOKE"),
+                    el("span", { className: "buim-menu-title-main is-intro" }, "BESPOKE"),
                     el(
                         "span",
                         { className: "buim-menu-title-sub" },
@@ -392,10 +441,16 @@
                 ),
             );
             _menuEl.appendChild(header);
-            setupMenuTitleHover(header);
+            _menuBodyEl = el("div", { className: "buim-menu-body" });
+            _menuEl.appendChild(_menuBodyEl);
             _ioEl = createSettingsIo();
-            _menuEl.appendChild(_ioEl);
+            _menuBodyEl.appendChild(_ioEl);
             document.body.appendChild(_menuEl);
+
+            const playIntro = setupMenuTitleHover(header);
+            if (document.getElementById("buim-styles")) playIntro();
+            else _pendingIntro = playIntro;
+
             // Waits for geofs to build the bottom bar
             waitForEl(".geofs-ui-bottom").then((bottomBar) => {
                 const btn = el("div", {
@@ -581,7 +636,7 @@
                     arrow.textContent = open ? "▾" : "▸";
                 });
 
-                _menuEl.insertBefore(this.#sectionEl, _ioEl);
+                _menuBodyEl.insertBefore(this.#sectionEl, _ioEl);
             }
 
             // The reset button always stays last in the section body.
