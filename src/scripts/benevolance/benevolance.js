@@ -1,6 +1,7 @@
 (function () {
-  let mapTilesets = {
-    "CartoDB Dark": "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=cb1_25qo_1_eb7846a120e7b449cea89184", // using this key outside this project is fraudulant and a crime in most places
+  const prefix = "benevolance";
+  const mapTilesets = {
+    "CartoDB Dark": "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=cb1_25qo_1_eb7846a120e7b449cea89184", // using this key outside this project is fraudulent and a crime in most places
     Google: "https://mt0.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
     "GeoFS 3.9": "https://data.geo-fs.com/osm/{z}/{x}/{y}.png",
     "GeoFS 4.0": "https://data.geo-fs.com/osm25/{z}/{x}/{y}.png",
@@ -9,16 +10,42 @@
       "https://map1.vis.earthdata.nasa.gov/wmts-webmerc/VIIRS_CityLights_2012/default/2012-01-01/GoogleMapsCompatible_Level{z}/{z}/{y}/{x}.jpg",
     OSM: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
   };
-  function get_nav_fade_mask() {
-    return benevolanceUi.getBool("NavFade")
-      ? "linear-gradient(90deg, #ffffffe0 40%, #ffffff00 100%)"
-      : "linear-gradient(90deg, #ffffffe0 100%, #ffffff00 100%)";
+
+  const benevolanceUi = new window.BUIM("Benevolance", prefix);
+  benevolanceUi
+    .addSubHeading("Dark theme automatically enabled 'Transparent UI'. Using without it, is not supported. ")
+    .addDropdown("Map Style", "MapStyle", mapTilesets, mapTilesets["CartoDB Dark"])
+    .addItem("Remove Foos", "RemoveFoos", "checkbox", true)
+    .addItem("Nav fade", "NavFade", "checkbox", false);
+
+  function game_map_tileset() {
+    return geofs.version === "3.9" ? mapTilesets["GeoFS 3.9"] : mapTilesets["GeoFS 4.0"];
+  }
+
+  // Stored dropdown values can point at a style removed in a later version.
+  function get_selected_map_style() {
+    const curStyle = benevolanceUi.get("MapStyle");
+    return Object.values(mapTilesets).includes(curStyle)
+      ? curStyle
+      : mapTilesets["CartoDB Dark"];
+  }
+
+  // Layer "25" is the game's Leaflet map tile layer.
+  function change_map_tileset(url) {
+    geofs.api.map._map._layers["25"].setUrl(
+      benevolanceUi.isEnabled ? url : game_map_tileset()
+    );
   }
 
   function get_theme_css() {
+    // Nav fade fades the right edge of the map viewport.
+    const navFadeMask = benevolanceUi.getBool("NavFade")
+      ? "linear-gradient(90deg, #ffffffe0 40%, #ffffff00 100%)"
+      : "linear-gradient(90deg, #ffffffe0 100%, #ffffff00 100%)";
+
     return `
             .geofs-transparentUI .geofs-map-viewport {
-                -webkit-mask-image: ${get_nav_fade_mask()};
+                -webkit-mask-image: ${navFadeMask};
                 backdrop-filter: blur(10px);
             }
             
@@ -64,9 +91,17 @@
             .geofs-preferences legend {
                 color: white;
             }
+            
+            .geofs-preferenceForm {
+                background-color: #00000000;
+            }
 
             .geofs-transparentUI .geofs-ui-bottom .mdl-button {
                 color: white;
+            }
+            
+            .mdl-button.mdl-button--colored {
+                color: rgb(255, 193, 7) !important;
             }
 
             .slider label {
@@ -183,15 +218,17 @@
   }
 
   function apply_styles() {
+    // Theme rules solely for .geofs-transparentUI.
     geofs.preferences.interface.transparent = true;
     ui.applyPreferences();
+
     document.getElementById("BespokeTheme")?.remove();
     const style = document.createElement("style");
     style.id = "BespokeTheme";
     style.textContent = get_theme_css();
-
     document.head.appendChild(style);
 
+    // Allow closer zoom than the game default (13), and a dark backdrop
     geofs.api.map._map.options.maxZoom = 19;
     geofs.api.map._map._panes.mapPane.parentElement.style.background = "black";
     change_map_tileset(get_selected_map_style());
@@ -203,47 +240,18 @@
     geofs.api.map._map.options.maxZoom = 13;
     geofs.api.map._map._panes.mapPane.parentElement.style.background = "";
     document.getElementById("BespokeTheme")?.remove();
-    geofs.version === "3.9" ? change_map_tileset(mapTilesets["GeoFS 3.9"]) : change_map_tileset(mapTilesets["GeoFS 4.0"]);
+    change_map_tileset(game_map_tileset());
     sync_nav_style_control();
   }
 
-  let prefix = "benevolance";
-  let benevolanceUi = new window.BUIM("Benevolance", prefix);
-  benevolanceUi
-    .addSubHeading("Dark theme automatically enabled 'Transparent UI'. Using without it, is not supported. ")
-    .addDropdown("Map Style", "MapStyle", mapTilesets, mapTilesets["GeoFS"])
-    .addItem("Remove Foos", "RemoveFoos", "checkbox", true)
-    .addItem("Nav fade", "NavFade", "checkbox", false);
-
-  let restart_mp = function () {
-    multiplayer.stop();
-    setTimeout(() => {
-      multiplayer.start();
-    }, 500);
-  };
-
-  let change_map_tileset = function (url) {
-    if (benevolanceUi.isEnabled) {
-      geofs.api.map._map._layers["25"].setUrl(url);
-    } else {
-      geofs.api.map._map._layers["25"].setUrl(
-        geofs.version === "3.9" ? mapTilesets["GeoFS 3.9"] : mapTilesets["GeoFS 4.0"]
-      );
-    }
-  };
+  // Map style picker in the nav bar, next to the flight plan button. GeoFS
+  // builds the map list after the client loads, so the picker waits for
+  // .geofs-map-list before attaching itself.
 
   let navStyleControl = null;
   let navStyleSelect = null;
   let navStyleWaitObserver = null;
   let navStyleResizeObserver = null;
-
-  function get_selected_map_style() {
-    let curStyle = benevolanceUi.get("MapStyle");
-    if (!Object.values(mapTilesets).includes(curStyle)) {
-      curStyle = null;
-    }
-    return curStyle || mapTilesets["CartoDB Dark"];
-  }
 
   function position_nav_style_control() {
     if (!navStyleControl || !navStyleControl.isConnected) return;
@@ -309,6 +317,7 @@
     });
     navStyleSelect.value = get_selected_map_style();
 
+    // Keep picker input from moving the map or reaching other game handlers.
     const stop = (e) => e.stopPropagation();
     [
       "click", "mousedown", "mouseup", "dblclick",
@@ -320,6 +329,7 @@
       e.stopPropagation();
       const url = navStyleSelect.value;
       if (!Object.values(mapTilesets).includes(url)) return;
+      // set() updates the BUIM dropdown without emitting MapStyle:change.
       benevolanceUi.set("MapStyle", url);
       if (benevolanceUi.isEnabled) change_map_tileset(url);
     });
@@ -338,40 +348,8 @@
     sync_nav_style_control();
   }
 
-  benevolanceUi.on("toggle", () => {
-    if (!benevolanceUi.isEnabled) {
-      remove_styles();
-    } else {
-      apply_styles();
-    }
-    restart_mp();
-  });
-
-  if (benevolanceUi.isEnabled) {
-    apply_styles();
-  } else {
-    remove_styles();
-  }
-
-  benevolanceUi.on("MapStyle:change", (tileset) => {
-    if (benevolanceUi.isEnabled) geofs.api.map._map._layers["25"].setUrl(tileset);
-    sync_nav_style_control();
-  });
-
-  benevolanceUi.on("RemoveFoos:change", () => {
-    if (benevolanceUi.isEnabled) restart_mp();
-  });
-
-  benevolanceUi.on("NavFade:change", () => {
-    const style = document.getElementById("BespokeTheme");
-    if (benevolanceUi.isEnabled && style) style.textContent = get_theme_css();
-  });
-
-  $(document).on("click", ".geofs-closeHaring", function (e) {
-    e.stopImmediatePropagation();
-
-    $(this).parents(".geofs-haring").remove();
-  });
+  // Hide "Foo" players and players with no callsign from the 3D view,
+  // nametags, and map markers while the section and Remove Foos are on.
 
   function remove_foos_active() {
     return benevolanceUi.isEnabled && benevolanceUi.getBool("RemoveFoos");
@@ -381,6 +359,7 @@
     return callsign === "Foo" || callsign === "";
   }
 
+  // The map API passes "-" or an empty label when a player has no callsign.
   function should_hide_player_marker(id, label) {
     if (!remove_foos_active()) return false;
     if (!label || label === "-") return true;
@@ -394,14 +373,15 @@
   }
 
   function update_foo_visibility() {
-    const hide_foos = remove_foos_active();
+    const hideFoos = remove_foos_active();
     Object.values(multiplayer.visibleUsers).forEach((user) => {
       if (!user) return;
-      const hidden = hide_foos && is_foo_callsign(user.callsign);
+      const hidden = hideFoos && is_foo_callsign(user.callsign);
       set_user_visibility(user, !hidden);
     });
   }
 
+  // Remove any existing marker so it can be recreated after the option clears.
   const original_add_player_marker = geofs.map.addPlayerMarker;
   geofs.map.addPlayerMarker = function (id, icon, label) {
     if (should_hide_player_marker(id, label)) {
@@ -411,16 +391,67 @@
     return original_add_player_marker.apply(this, arguments);
   };
 
+  // Patch the prototype because multiplayer.stop/start creates new User
+  // objects. Foo callsign labels would otherwise appear when a model spawns.
   const original_add_callsign = multiplayer.User.prototype.addCallsign;
   multiplayer.User.prototype.addCallsign = function (callsign) {
     if (remove_foos_active() && is_foo_callsign(callsign)) return;
     return original_add_callsign.apply(this, arguments);
   };
 
+  // Run after the game's own update so our visibility change sticks.
   const original_multiplayer_update = multiplayer.update;
   multiplayer.update = function () {
     const result = original_multiplayer_update.apply(this, arguments);
     update_foo_visibility();
     return result;
   };
+
+  // Remove popups (geofs.api.notify) as soon as their close button is
+  // clicked, and stop any other click handlers from running.
+  $(document).on("click", ".geofs-closeHaring", function (e) {
+    e.stopImmediatePropagation();
+
+    $(this).parents(".geofs-haring").remove();
+  });
+
+  // Section events and startup.
+
+  // multiplayer.stop() removes every player, so a reconnect rebuilds player
+  // models, callsign labels, and map markers with the current Foo setting.
+  function restart_multiplayer() {
+    multiplayer.stop();
+    setTimeout(() => {
+      multiplayer.start();
+    }, 500);
+  }
+
+  benevolanceUi.on("toggle", () => {
+    if (benevolanceUi.isEnabled) {
+      apply_styles();
+    } else {
+      remove_styles();
+    }
+    restart_multiplayer();
+  });
+
+  if (benevolanceUi.isEnabled) {
+    apply_styles();
+  } else {
+    remove_styles();
+  }
+
+  benevolanceUi.on("MapStyle:change", (tileset) => {
+    if (benevolanceUi.isEnabled) change_map_tileset(tileset);
+    sync_nav_style_control();
+  });
+
+  benevolanceUi.on("RemoveFoos:change", () => {
+    if (benevolanceUi.isEnabled) restart_multiplayer();
+  });
+
+  benevolanceUi.on("NavFade:change", () => {
+    const style = document.getElementById("BespokeTheme");
+    if (benevolanceUi.isEnabled && style) style.textContent = get_theme_css();
+  });
 })();

@@ -58,7 +58,7 @@
         unit: "px",
       });
 
-    const pathGroup = vizUi.addCollapsible("Path Settings", { open: true });
+    const pathGroup = vizUi.addCollapsible("Path Settings", { open: false });
     pathGroup
       .addDropdown(
         "Path Color Mode",
@@ -94,7 +94,7 @@
       })
       .addItem("Clamp Path to Ground", "pathClampToGround", "checkbox", false);
 
-    const altitudeGroup = vizUi.addCollapsible("Altitude & Elevation", { open: true });
+    const altitudeGroup = vizUi.addCollapsible("Altitude & Elevation", { open: false });
     altitudeGroup
       .addDropdown(
         "Height Reference",
@@ -114,10 +114,9 @@
         unit: "m",
       });
 
-    const syncGroup = vizUi.addCollapsible("Sync Settings", { open: true });
-    syncGroup.addItem("Auto Sync Route", "autoSync", "checkbox", true);
 
-    const actionsGroup = vizUi.addCollapsible("Actions", { open: true });
+    const actionsGroup = vizUi.addCollapsible("Actions", { open: false });
+    actionsGroup.addItem("Auto Sync Route", "autoSync", "checkbox", true);
     actionsGroup.addButtonRow([
       {
         label: "Zoom to Route",

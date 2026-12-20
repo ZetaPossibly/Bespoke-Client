@@ -144,9 +144,9 @@
             const mainTitle = title.querySelector(".buim-menu-title-main");
             const subTitle = title.querySelector(".buim-menu-title-sub");
             const phrases = [
-                "made BESPOKE CLIENT <3",
                 "the best dev",
                 "too lovely",
+                "made bespoke client <3",
                 "quite goated",
                 "somewhat based",
                 "immensely chill"

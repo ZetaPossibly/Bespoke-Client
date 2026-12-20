@@ -503,8 +503,8 @@
     display: inline-flex;
     align-items: center;
     height: 100%;
-    font-family: 'Montserrat', 'Helvetica Neue', Arial, sans-serif;
-    font-weight: 800;
+    font-family: "Roboto","Helvetica","Arial",sans-serif;
+    font-weight: 500;
     letter-spacing: 0.04em;
 }
 
