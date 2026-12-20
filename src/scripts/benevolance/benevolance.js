@@ -9,14 +9,16 @@
       "https://map1.vis.earthdata.nasa.gov/wmts-webmerc/VIIRS_CityLights_2012/default/2012-01-01/GoogleMapsCompatible_Level{z}/{z}/{y}/{x}.jpg",
     OSM: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
   };
-  function apply_styles() {
-    geofs.preferences.interface.transparent = true;
-    ui.applyPreferences();
-    const style = document.createElement("style");
-    style.id = "BespokeTheme";
-    style.textContent = `
+  function get_nav_fade_mask() {
+    return benevolanceUi.getBool("NavFade")
+      ? "linear-gradient(90deg, #ffffffe0 40%, #ffffff00 100%)"
+      : "linear-gradient(90deg, #ffffffe0 100%, #ffffff00 100%)";
+  }
+
+  function get_theme_css() {
+    return `
             .geofs-transparentUI .geofs-map-viewport {
-                -webkit-mask-image: linear-gradient(90deg, #ffffffe0 100%, #ffffff00 100%);
+                -webkit-mask-image: ${get_nav_fade_mask()};
                 backdrop-filter: blur(10px);
             }
             
@@ -35,9 +37,12 @@
                 left: 38%;
             }
 
+            .geofs-transparentUI .geofs-ui-left {
+                backdrop-filter: blur(5px);
+            }
+
             .geofs-transparentUI .geofs-list {
                 background: #0000003b;
-                backdrop-filter: blur(5px);
             }
 
             .geofs-transparentUI #Qantas94Heavy-ap {
@@ -116,17 +121,17 @@
                 background: none;
             }
 
-            /* In-nav Map Style picker, styled to match the nav controls. */
+            /* In-nav Map Style picker, placed next to the flight plan button. */
             .bespoke-nav-style {
                 position: absolute;
                 top: 5px;
-                right: 12px;
+                left: 122px;
                 z-index: 2;
                 display: flex;
                 align-items: center;
                 gap: 4px;
                 height: 28px;
-                max-width: calc(100% - 132px);
+                max-width: calc(100% - 134px);
                 padding: 0 8px;
                 box-sizing: border-box;
                 background-color: #000;
@@ -175,6 +180,15 @@
                 color: #fff;
             }
         `;
+  }
+
+  function apply_styles() {
+    geofs.preferences.interface.transparent = true;
+    ui.applyPreferences();
+    document.getElementById("BespokeTheme")?.remove();
+    const style = document.createElement("style");
+    style.id = "BespokeTheme";
+    style.textContent = get_theme_css();
 
     document.head.appendChild(style);
 
@@ -198,7 +212,8 @@
   benevolanceUi
     .addSubHeading("Dark theme automatically enabled 'Transparent UI'. Using without it, is not supported. ")
     .addDropdown("Map Style", "MapStyle", mapTilesets, mapTilesets["GeoFS"])
-    .addItem("Remove Foos", "RemoveFoos", "checkbox", true);
+    .addItem("Remove Foos", "RemoveFoos", "checkbox", true)
+    .addItem("Nav fade", "NavFade", "checkbox", false);
 
   let restart_mp = function () {
     multiplayer.stop();
@@ -220,6 +235,7 @@
   let navStyleControl = null;
   let navStyleSelect = null;
   let navStyleWaitObserver = null;
+  let navStyleResizeObserver = null;
 
   function get_selected_map_style() {
     let curStyle = benevolanceUi.get("MapStyle");
@@ -229,6 +245,18 @@
     return curStyle || mapTilesets["CartoDB Dark"];
   }
 
+  function position_nav_style_control() {
+    if (!navStyleControl || !navStyleControl.isConnected) return;
+    const mapList = navStyleControl.parentElement;
+    const pad = mapList?.querySelector(".geofs-flightPlan-pad");
+    const parent = navStyleControl.offsetParent;
+    if (!pad || !parent) return;
+    const parentRect = parent.getBoundingClientRect();
+    const padRect = pad.getBoundingClientRect();
+    navStyleControl.style.left = `${Math.round(padRect.right - parentRect.left - parent.clientLeft + 8)}px`;
+    navStyleControl.style.top = `${Math.round(padRect.top - parentRect.top - parent.clientTop)}px`;
+  }
+
   function sync_nav_style_control() {
     if (!navStyleControl || !navStyleSelect) return;
     if (!benevolanceUi.isEnabled) {
@@ -236,6 +264,7 @@
       return;
     }
     navStyleControl.style.display = "";
+    position_nav_style_control();
     const curStyle = get_selected_map_style();
     if (navStyleSelect.value !== curStyle) navStyleSelect.value = curStyle;
   }
@@ -298,6 +327,14 @@
     navStyleControl.appendChild(icon);
     navStyleControl.appendChild(navStyleSelect);
     mapList.appendChild(navStyleControl);
+    if (typeof ResizeObserver !== "undefined") {
+      if (!navStyleResizeObserver) {
+        navStyleResizeObserver = new ResizeObserver(() => position_nav_style_control());
+      }
+      navStyleResizeObserver.disconnect();
+      navStyleResizeObserver.observe(mapList);
+    }
+    window.addEventListener("resize", position_nav_style_control);
     sync_nav_style_control();
   }
 
@@ -323,6 +360,11 @@
 
   benevolanceUi.on("RemoveFoos:change", () => {
     if (benevolanceUi.isEnabled) restart_mp();
+  });
+
+  benevolanceUi.on("NavFade:change", () => {
+    const style = document.getElementById("BespokeTheme");
+    if (benevolanceUi.isEnabled && style) style.textContent = get_theme_css();
   });
 
   $(document).on("click", ".geofs-closeHaring", function (e) {

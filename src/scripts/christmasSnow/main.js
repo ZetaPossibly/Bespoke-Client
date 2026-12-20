@@ -206,6 +206,7 @@
             flakes: [],
             scrollX: false,
             scrollY: false,
+            anchorToAncestor: false,
             sx: 0,
             sy: 0,
             savedPosition: null,
@@ -216,9 +217,16 @@
         layer.ctx = layer.canvas.getContext("2d");
 
         const cs = getComputedStyle(el);
+        const scrolls = isScrollOverflow(cs.overflowX) || isScrollOverflow(cs.overflowY);
         layer.savedPosition = el.style.position;
         layer.savedIsolation = el.style.isolation;
-        if (cs.position === "static") el.style.setProperty("position", "relative");
+        // Making a scrolling panel position:relative turns it into the
+        // containing block for its absolutely positioned footer forms
+        // (.geofs-preferenceForm, .geofs-locationForm), so those scroll away
+        // with the content. Keep scroll containers static and size the canvas
+        // explicitly against the nearest positioned ancestor instead.
+        layer.anchorToAncestor = cs.position === "static" && scrolls;
+        if (cs.position === "static" && !scrolls) el.style.setProperty("position", "relative");
         el.style.setProperty("isolation", "isolate");
 
         el.insertBefore(layer.canvas, el.firstChild);
@@ -236,6 +244,9 @@
     // moves it with the scroll offset so scrolled content stays covered.
     function positionLayer(layer) {
         if (!layer.scrollX && !layer.scrollY) return;
+        // Positioned against an ancestor outside the scroller, so it stays put
+        // without the scroll-offset transform.
+        if (layer.anchorToAncestor) return;
         const el = layer.el;
         const sx = layer.scrollX ? el.scrollLeft : 0;
         const sy = layer.scrollY ? el.scrollTop : 0;
@@ -269,13 +280,22 @@
             const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
             if (el.scrollTop > maxTop) el.scrollTop = maxTop;
             if (el.scrollLeft > maxLeft) el.scrollLeft = maxLeft;
-            layer.sx = scrollX ? el.scrollLeft : 0;
-            layer.sy = scrollY ? el.scrollTop : 0;
-            layer.canvas.style.transform = `translate(${layer.sx}px, ${layer.sy}px)`;
+            if (layer.anchorToAncestor) {
+                layer.sx = 0;
+                layer.sy = 0;
+                layer.canvas.style.transform = "none";
+            } else {
+                layer.sx = scrollX ? el.scrollLeft : 0;
+                layer.sy = scrollY ? el.scrollTop : 0;
+                layer.canvas.style.transform = `translate(${layer.sx}px, ${layer.sy}px)`;
+            }
         } else {
             layer.sx = 0;
             layer.sy = 0;
         }
+
+        layer.canvas.style.width = `${w}px`;
+        layer.canvas.style.height = `${h}px`;
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         if (layer.w === w && layer.h === h && layer.dpr === dpr) return;

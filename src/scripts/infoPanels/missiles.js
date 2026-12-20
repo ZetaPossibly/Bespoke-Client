@@ -28,7 +28,7 @@ function createMissileList() {
     items: MISSILE_NAMES,
     collapsible: true,
     clickToFade: false,
-    cssText: "top: 8.5rem; right: 10px; width: 250px; max-width: 200px; min-width: 100px;",
+    cssText: "top: 196px; right: 10px; width: 250px; max-width: 200px; min-width: 100px;",
   });
   missileList.create();
 }

@@ -283,13 +283,13 @@
         function createSettingsIo() {
             const exportBtn = el("button", {
                 className: "buim-btn",
-                textContent: "Export Settings",
+                textContent: "Export",
             });
             exportBtn.addEventListener("click", exportSettings);
 
             const importBtn = el("button", {
                 className: "buim-btn",
-                textContent: "Import Settings",
+                textContent: "Import",
             });
             const fileInput = el("input", {
                 type: "file",
@@ -307,10 +307,6 @@
             return el(
                 "div",
                 { className: "buim-settings-io" },
-                el("span", {
-                    className: "buim-io-title",
-                    textContent: "Settings",
-                }),
                 el(
                     "div",
                     { className: "buim-row buim-button-row" },

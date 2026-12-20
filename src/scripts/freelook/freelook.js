@@ -18,7 +18,8 @@
       max: 100,
       step: 1,
       defaultValue: 20,
-    });
+    })
+    .addItem("Lock Freelook (press to toggle): ", "lock", "checkbox", false);
 
   let tiltSilk = new Silk(0, { speed: freeLookUi.getNumber("SmoothSpeed", 20), sensitivity: freeLookUi.getNumber("ySens", 0.2) });
   let headingSilk = new Silk(0, { speed: freeLookUi.getNumber("SmoothSpeed", 20), sensitivity: freeLookUi.getNumber("xSens", 0.2) });
@@ -120,8 +121,18 @@
     "Use Freelook: ",
     "hotkey",
     "KeyZ&,false&,false&,false&,false",
-    () => activate(),
-    () => deactivate(),
+    () => {
+      if (freeLookUi.getBool("lock", false)) {
+        if (isActive) deactivate();
+        else activate();
+      } else {
+        activate();
+      }
+    },
+    () => {
+      if (freeLookUi.getBool("lock", false)) return;
+      deactivate();
+    },
   );
 
   geofs.api.viewer.scene.preRender.addEventListener(() => {

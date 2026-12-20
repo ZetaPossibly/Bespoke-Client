@@ -21,7 +21,7 @@
       fields.vs.setValue(`${vs}fpm`);
       fields.vs.setColor(Math.abs(vs) > 2000 ? "#ff6b6b" : "white");
     },
-    cssText: "top: 50px; right: 10px;"
+    cssText: "top: 110px; right: 10px;"
   });
 
   window.flightDisplay = {
