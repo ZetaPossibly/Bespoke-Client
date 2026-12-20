@@ -4,6 +4,10 @@
 <p align="center"> An Eschaton Project. </p>
 <p align="center"> Made by zeta. </p>
 
+
+- **IF YOU ALREADY HAVE TAMPERMONKEY: [QUICK INSTALL LINK](https://github.com/ZetaPossibly/Bespoke-Client/raw/refs/heads/main/main.user.js)**
+- If you do not have tampermonkey, please read the [INSTALLATION-GUIDE](https://github.com/ZetaPossibly/Bespoke-Client/blob/main/INSTALLATION-GUIDE.md) which has step-by-step to install the script.
+
 ## What is it?
 
 Bespoke Client is a community-made userscript that adds optional interface
