@@ -71,7 +71,7 @@
                   !0);
     };
 
-    const lookoutUi = new window.BUIM("Lookout", "lookout")
+    const lookoutUi = new window.BUIM("Lookout Headtracking", "lookout")
         .addSlider("Rotational Sensitivity", "RotationalSensitivity", {
             min: 50,
             max: 500,

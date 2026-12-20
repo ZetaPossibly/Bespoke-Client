@@ -11,7 +11,7 @@
     OSM: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
   };
 
-  const benevolanceUi = new window.BUIM("Benevolance", prefix);
+  const benevolanceUi = new window.BUIM("Benevolance UI", prefix);
   benevolanceUi
     .addSubHeading("Dark theme automatically enabled 'Transparent UI'. Using without it, is not supported. ")
     .addDropdown("Map Style", "MapStyle", mapTilesets, mapTilesets["CartoDB Dark"])
@@ -93,7 +93,7 @@
             }
             
             .geofs-preferenceForm {
-                background-color: #00000000;
+                background: #00000000;
             }
 
             .geofs-transparentUI .geofs-ui-bottom .mdl-button {
