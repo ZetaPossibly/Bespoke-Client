@@ -1,8 +1,8 @@
 ![alt text](images/Title.png)
-__*(Alpha)*__ v1
+<p align="center"><em><strong>(Alpha)</strong></em> v1</p>
 
-> _An Eschaton Project._
-> _Made by zeta._
+<p align="center"> An Eschaton Project. </p>
+<p align="center"> Made by zeta. </p>
 
 ## What is it?
 
