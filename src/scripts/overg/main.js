@@ -1,6 +1,19 @@
 (async function () {
     "use strict";
 
+    const shaderURL = getUrl(geofs.version === "3.9" ? "scripts/overg/3.9overlay.glsl" : "scripts/overg/4.0overlay.glsl");
+    let shaderSource;
+    try {
+        const response = await fetch(shaderURL);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        shaderSource = await response.text();
+    } catch (err) {
+        console.error("OverG: failed to load shader.", err);
+        alert("OverG: could not load the shader. Refresh the page to try again.");
+        return;
+    }
+    geofs["overgOverlay.glsl"] = shaderSource;
+
     const overgUi = new window.BUIM("OverG Shaders", "overg");
 
     overgUi
@@ -69,11 +82,6 @@
             G_CONFIG = getUpdatedConf();
         });
     });
-
-    const shaderURL = getUrl(geofs.version === "3.9" ? "scripts/overg/3.9overlay.glsl" : "scripts/overg/4.0overlay.glsl");
-    const response = await fetch(shaderURL);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    geofs["overgOverlay.glsl"] = await response.text();
 
     function clamp01(x) {
         return Math.max(0, Math.min(1, x));

@@ -373,79 +373,54 @@
     $(this).parents(".geofs-haring").remove();
   });
 
-  geofs.map.addPlayerMarker = function (e, t, a) {
-    if (!ui.playerMarkers[e]) {
-      var o = {
-        coords: [0, 0],
-        icon: geofs.api.map.getIcon(t, geofs.map.icons[t || "blue"]),
-        label: a || "-",
-      };
-      if (benevolanceUi.getBool("RemoveFoos") && benevolanceUi.isEnabled) {
-        if (o.label !== "-" && multiplayer.users[e].callsign !== "Foo" && multiplayer.users[e].callsign !== "") {
-          ui.playerMarkers[e] = new geofs.api.map.marker(o);
-        }
-      } else {
-        ui.playerMarkers[e] = new geofs.api.map.marker(o);
-      }
-    }
+  function remove_foos_active() {
+    return benevolanceUi.isEnabled && benevolanceUi.getBool("RemoveFoos");
+  }
 
-    if (benevolanceUi.getBool("RemoveFoos") && benevolanceUi.isEnabled) {
-      if (o.label !== "-" && multiplayer.users[e].callsign !== "Foo" && multiplayer.users[e].callsign !== "") {
-        return (geofs.api.map._map && this.mapActive && ui.playerMarkers[e].addToMap(), ui.playerMarkers[e]);
-      }
-    } else {
-      return (geofs.api.map._map && this.mapActive && ui.playerMarkers[e].addToMap(), ui.playerMarkers[e]);
+  function is_foo_callsign(callsign) {
+    return callsign === "Foo" || callsign === "";
+  }
+
+  function should_hide_player_marker(id, label) {
+    if (!remove_foos_active()) return false;
+    if (!label || label === "-") return true;
+    return is_foo_callsign(multiplayer.users[id]?.callsign);
+  }
+
+  function set_user_visibility(user, visible) {
+    if (user.model && user.model.setVisibility) user.model.setVisibility(visible);
+    if (user.label) user.label.show = visible;
+    if (user.icon && user.icon.setVisibility) user.icon.setVisibility(visible);
+  }
+
+  function update_foo_visibility() {
+    const hide_foos = remove_foos_active();
+    Object.values(multiplayer.visibleUsers).forEach((user) => {
+      if (!user) return;
+      const hidden = hide_foos && is_foo_callsign(user.callsign);
+      set_user_visibility(user, !hidden);
+    });
+  }
+
+  const original_add_player_marker = geofs.map.addPlayerMarker;
+  geofs.map.addPlayerMarker = function (id, icon, label) {
+    if (should_hide_player_marker(id, label)) {
+      if (ui.playerMarkers[id]) geofs.map.deletePlayerMarker(id);
+      return;
     }
+    return original_add_player_marker.apply(this, arguments);
   };
 
-  multiplayer.User.prototype.addCallsign = function (e, t) {
-    if (benevolanceUi.getBool("RemoveFoos") && benevolanceUi.isEnabled) {
-      if (e == "Foo" || e == "") {
-        return;
-      }
-    }
-    if (((this.label = geofs.api.addLabel(e, null, multiplayer.labelOptions[t])), multiplayer.iconOptions[t])) {
-      var a = Object.assign({}, multiplayer.iconOptions[t], {
-        pixelOffset: new Cesium.Cartesian2(-(4 * e.length + 5), 2),
-      });
-      this.icon = new geofs.api.billboard(null, null, a);
-    }
+  const original_add_callsign = multiplayer.User.prototype.addCallsign;
+  multiplayer.User.prototype.addCallsign = function (callsign) {
+    if (remove_foos_active() && is_foo_callsign(callsign)) return;
+    return original_add_callsign.apply(this, arguments);
   };
-  multiplayer.update = function (e) {
-    try {
-      for (var t in (multiplayer.lastResponse &&
-        (multiplayer.updateUsers(multiplayer.lastResponse.users), (multiplayer.lastResponse = null)),
-      multiplayer.nextUpdateTime && Date.now() > multiplayer.nextUpdateTime && multiplayer.sendUpdate(),
-      multiplayer.visibleUsers)) {
-        var a,
-          o = multiplayer.visibleUsers[t];
 
-        if (benevolanceUi.getBool("RemoveFoos") && benevolanceUi.isEnabled && (o.callsign === "" || o.callsign === "Foo")) {
-          o.model && o.model.setVisibility && o.model.setVisibility(false);
-          o.label && (o.label.style.display = "none");
-          o.icon && o.icon.setVisibility && o.icon.setVisibility(false);
-          continue;
-        }
-
-        o.model && o.model.setVisibility && o.model.setVisibility(true);
-        o.label && (o.label.style.display = "");
-        o.icon && o.icon.setVisibility && o.icon.setVisibility(true);
-
-        ((o.currentServerTime = multiplayer.getServerTime()),
-          o.model
-            ? ((o.elapsedTime = o.elapsedTime + e),
-              ((a = M3.add(o.referenceCoord, M3.scale(o.correctedVelocity, o.elapsedTime)))[3] = fixAngle(a[3])),
-              (a[4] = fixAngle(a[4])),
-              (a[5] = fixAngle(a[5])),
-              (o.currentInterpolatedCoord = a),
-              (o.referencePoint.lla = o.currentInterpolatedCoord),
-              o.model.setPositionOrientationAndScale([a[0], a[1], a[2]], [a[3], a[4], a[5]]))
-            : (a = o.lastUpdate.co));
-        var n = [a[0], a[1], a[2]];
-        (geofs.api.setLabelPosition(o.label, n), o.icon && o.icon.setLocation(n));
-      }
-    } catch (r) {
-      geofs.debug.error(r, "multiplayer.update");
-    }
+  const original_multiplayer_update = multiplayer.update;
+  multiplayer.update = function () {
+    const result = original_multiplayer_update.apply(this, arguments);
+    update_foo_visibility();
+    return result;
   };
 })();

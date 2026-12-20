@@ -2,12 +2,9 @@
  * BUIM — Bespoke User Interface Manager
  * An Eschaton Project. Made by Zeta.
  */
-(async function () {
-    const response = await fetch(getUrl("helpers/buim/style.css"));
-    if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-    }
-    const MENU_STYLES = await response.text();
+(function () {
+    let MENU_STYLES = null;
+    let applyLoadedStyles = null;
 
     window.BUIM = (() => {
         // Keys are prefixed with the section prefix, so sections cannot collide.
@@ -118,13 +115,14 @@
         }
 
         function injectStyles() {
-            if (document.getElementById("buim-styles")) return;
+            if (document.getElementById("buim-styles") || MENU_STYLES === null) return;
             const style = el("style", {
                 id: "buim-styles",
                 textContent: MENU_STYLES,
             });
             document.head.appendChild(style);
         }
+        applyLoadedStyles = injectStyles;
 
         function waitForEl(selector) {
             return new Promise((resolve) => {
@@ -223,67 +221,6 @@
 
             document.addEventListener("buim:menu-toggle", clearTitleAnimation);
             _resetMenuHeaderHover = clearTitleAnimation;
-        }
-
-        const EXPAND_MS = 320;
-        const EXPAND_EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
-
-        // Animates height and padding together so the panel grows and shrinks
-        // smoothly. CSS height:auto transitions step and stutter, so the size
-        // is measured and driven by the Web Animations API instead.
-        function animateExpand(node, open) {
-            if (node._buimExpand) {
-                node._buimExpand.cancel();
-                node._buimExpand = null;
-            }
-
-            const startCs = getComputedStyle(node);
-            const from = {
-                height: node.getBoundingClientRect().height + "px",
-                paddingTop: startCs.paddingTop,
-                paddingBottom: startCs.paddingBottom,
-                opacity: startCs.opacity,
-            };
-
-            node.classList.toggle("open", open);
-
-            // Measure the open size with inline styles cleared.
-            const inline = {
-                height: node.style.height,
-                paddingTop: node.style.paddingTop,
-                paddingBottom: node.style.paddingBottom,
-                opacity: node.style.opacity,
-            };
-            node.style.height = "auto";
-            node.style.paddingTop = "";
-            node.style.paddingBottom = "";
-            node.style.opacity = "";
-            const endCs = getComputedStyle(node);
-            const to = {
-                height: open ? node.getBoundingClientRect().height + "px" : "0px",
-                paddingTop: open ? endCs.paddingTop : "0px",
-                paddingBottom: open ? endCs.paddingBottom : "0px",
-                opacity: open ? "1" : "0",
-            };
-            node.style.height = inline.height;
-            node.style.paddingTop = inline.paddingTop;
-            node.style.paddingBottom = inline.paddingBottom;
-            node.style.opacity = inline.opacity;
-
-            const anim = node.animate([from, to], {
-                duration: EXPAND_MS,
-                easing: EXPAND_EASE,
-                fill: "both",
-            });
-            node._buimExpand = anim;
-            const done = () => {
-                if (node._buimExpand === anim) node._buimExpand = null;
-                anim.cancel();
-            };
-            anim.onfinish = done;
-            anim.oncancel = () => {
-                if (node._buimExpand === anim) node._buimExpand = null;
-            };
         }
 
         function prefixOf(key) {
@@ -431,14 +368,13 @@
                         el(
                             "span",
                             { className: "buim-menu-tagline-default" },
-                            createDiscordIcon(),
                             "An Eschaton Project",
+                            createDiscordIcon(),
                         ),
                         el(
                             "span",
                             { className: "buim-menu-tagline-hover" },
-                            createDiscordIcon(),
-                            "Discord Server Coming Soon",
+                            "Discord Server Soon?",
                         ),
                     ),
                     el("br"),
@@ -641,9 +577,8 @@
                 );
 
                 header.addEventListener("click", () => {
-                    const open = !this.#bodyEl.classList.contains("open");
+                    const open = this.#bodyEl.classList.toggle("open");
                     arrow.textContent = open ? "▾" : "▸";
-                    animateExpand(this.#bodyEl, open);
                 });
 
                 _menuEl.insertBefore(this.#sectionEl, _ioEl);
@@ -1099,9 +1034,8 @@
                 );
 
                 header.addEventListener("click", () => {
-                    const isOpen = !groupBody.classList.contains("open");
+                    const isOpen = groupBody.classList.toggle("open");
                     arrow.textContent = isOpen ? "▾" : "▸";
-                    animateExpand(groupBody, isOpen);
                 });
 
                 this.#appendRow(this.#bodyEl, groupEl);
@@ -1257,4 +1191,15 @@
 
         return Section;
     })();
+
+    fetch(getUrl("helpers/buim/style.css"))
+        .then((response) => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.text();
+        })
+        .then((css) => {
+            MENU_STYLES = css;
+            applyLoadedStyles?.();
+        })
+        .catch((err) => console.error("BUIM: failed to load styles.", err));
 })();

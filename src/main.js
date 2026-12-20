@@ -85,7 +85,15 @@ async function loadScripts(scripts) {
 }
 
 async function initClient() {
-    if (typeof geofs === "undefined" || typeof ui === "undefined" || typeof multiplayer === "undefined" || typeof geofs.api.map === "undefined" || typeof geofs.api.viewer === "undefined") {
+    const isReady =
+        typeof geofs !== "undefined" &&
+        typeof ui !== "undefined" &&
+        typeof multiplayer !== "undefined" &&
+        !!geofs.api &&
+        !!geofs.api.map &&
+        !!geofs.api.viewer;
+
+    if (!isReady) {
         setTimeout(initClient, 1000);
         return;
     }

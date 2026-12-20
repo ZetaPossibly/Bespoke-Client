@@ -150,7 +150,15 @@
         }
     });
 
+    const removeCanvas = function (canvas = window.jeelizCanvas) {
+        if (!canvas) return;
+        canvas.remove();
+        if (window.jeelizCanvas === canvas) window.jeelizCanvas = null;
+    };
+
     const addCanvas = function (id) {
+        removeCanvas();
+        document.getElementById(id)?.remove();
         window.jeelizCanvas = document.createElement("canvas");
         window.jeelizCanvas.id = id;
         window.jeelizCanvas.width = 500;
@@ -336,7 +344,7 @@
 
                     hasInit = true;
                 }
-            } else {
+            } else if (hasInit) {
                 if (visibilityChangeListener) {
                     document.removeEventListener(
                         "visibilitychange",
@@ -344,8 +352,13 @@
                     );
                     visibilityChangeListener = null;
                 }
-                JEELIZFACEFILTER.destroy();
-                hasInit = false;
+                const canvas = window.jeelizCanvas;
+                try {
+                    JEELIZFACEFILTER.destroy();
+                } finally {
+                    removeCanvas(canvas);
+                    hasInit = false;
+                }
             }
         }, 1000);
     };

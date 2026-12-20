@@ -25,8 +25,16 @@
         .addColor("Spam Color", "color", "#ff0000")
 
     let spamming = false
+    let panelDestroyTimer = null
+
+    let cancelPanelDestroy = function () {
+        if (panelDestroyTimer === null) return
+        clearTimeout(panelDestroyTimer)
+        panelDestroyTimer = null
+    }
 
     let startSpam = function (duration) {
+        cancelPanelDestroy()
         spamming = true
         vals._words = 0
         vals.wpm = 0
@@ -39,11 +47,15 @@
     }
 
     let stopSpam = function () {
-        setTimeout(panelInstance.destroy, 30000)
+        cancelPanelDestroy()
+        panelDestroyTimer = setTimeout(() => {
+            panelInstance.destroy()
+            panelDestroyTimer = null
+        }, 30000)
         if (document.activeElement.id === "chatInput") ui.chat.hideInput()
         spamming = false
         vals.time = 0
-        ui.chat.$container.prepend('<div class="geofs-chat-message" style="text-align: center;"> <b class="label" style"color: ' + spamUi.get("color") + ';">--END SPAM--</b></div>')
+        ui.chat.$container.prepend('<div class="geofs-chat-message" style="text-align: center;"> <b class="label" style="color: ' + spamUi.get("color") + ';">--END SPAM--</b></div>')
     }
 
     const panelInstance = window.createHudPanel({
@@ -91,16 +103,27 @@
 
     spamUi.on("toggle", () => {
         if (!spamUi.isEnabled) {
+            cancelPanelDestroy();
             panelInstance.destroy();
             spamming = false;
+            vals.time = 0;
         };
     });
 
     const originalSetChatMessage = multiplayer.setChatMessage;
 
     multiplayer.setChatMessage = function (e) {
+        if (!spamUi.isEnabled) {
+            if (typeof originalSetChatMessage === "function") {
+                return originalSetChatMessage.apply(this, arguments);
+            }
+            multiplayer.chatMessage = e
+            return
+        }
+
         if (!spamming) {
             if (e.toLowerCase().startsWith("start spam")) {
+                cancelPanelDestroy()
                 panelInstance.create()
                 const duration = parseInt(e.split(" ")[2]) || spamUi.getNumber("duration", 10);
                 vals._startTime = 1

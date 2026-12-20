@@ -2,7 +2,10 @@
   let aircraft_codes = new Map();
   console.log("Loading Aircraft Codes...");
   fetch("https://www.geo-fs.com/geofs.php")
-    .then((res) => res.text())
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.text();
+    })
     .then((data) => {
       let aircraftRegex = /geofs\.aircraftList\['([^']*)'\]\s*=\s*{\s*name:\s*'([^'(]*)[^']*',/g;
       let match;
@@ -11,6 +14,10 @@
       }
       console.log("Done!");
       label_init();
+    })
+    .catch((err) => {
+      console.error("Nametags: failed to load aircraft codes.", err);
+      alert("Nametags: could not load aircraft codes. Refresh the page to try again.");
     });
 
   function label_init() {

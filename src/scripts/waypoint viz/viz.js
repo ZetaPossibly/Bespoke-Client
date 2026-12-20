@@ -451,7 +451,7 @@
           }
 
           // Small offset keeps the point from clipping into the terrain.
-          const finalHeight = groundHeight + (this.options.terrainOffsetMeters || 30);
+          const finalHeight = groundHeight + (this.options.terrainOffsetMeters ?? 30);
           const h = this.options.heightReference === 'clamp' ? 0 : finalHeight;
           positions[idx] = Cesium.Cartesian3.fromDegrees(wp.lon, wp.lat, h);
           heights[idx] = h;
