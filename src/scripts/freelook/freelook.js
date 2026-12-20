@@ -21,8 +21,8 @@
     })
     .addItem("Lock Freelook (press to toggle): ", "lock", "checkbox", false);
 
-  let tiltSilk = new Silk(0, { speed: freeLookUi.getNumber("SmoothSpeed", 20), sensitivity: freeLookUi.getNumber("ySens", 0.2) });
-  let headingSilk = new Silk(0, { speed: freeLookUi.getNumber("SmoothSpeed", 20), sensitivity: freeLookUi.getNumber("xSens", 0.2) });
+  let tiltSilk = new Silk(0, { speed: freeLookUi.getNumber("SmoothSpeed", 54), sensitivity: freeLookUi.getNumber("ySens", 0.2) });
+  let headingSilk = new Silk(0, { speed: freeLookUi.getNumber("SmoothSpeed", 54), sensitivity: freeLookUi.getNumber("xSens", 0.2) });
 
   let isActive = false;
   let isResetAnimating = false;
@@ -75,7 +75,7 @@
   }
 
   function updateSilkSettings() {
-    const smoothSpeed = freeLookUi.getNumber("SmoothSpeed", 20);
+    const smoothSpeed = freeLookUi.getNumber("SmoothSpeed", 54);
     headingSilk.speed = smoothSpeed;
     headingSilk.sensitivity = freeLookUi.getNumber("xSens", 0.2);
     tiltSilk.speed = smoothSpeed;
@@ -140,7 +140,7 @@
 
     if (isActive) {
       // Sync speed from UI each frame so live tweaks take effect
-      headingSilk.speed = freeLookUi.getNumber("SmoothSpeed", 20);
+      headingSilk.speed = freeLookUi.getNumber("SmoothSpeed", 54);
       tiltSilk.speed = headingSilk.speed;
 
       geofs.camera.lookAround(freeLookBase[0] + headingSilk.update(), freeLookBase[1] + tiltSilk.update());

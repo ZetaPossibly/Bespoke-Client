@@ -18,11 +18,11 @@
             min: 5,
             max: 120,
             step: 5,
-            defaultValue: 30,
+            defaultValue: 10,
             unit: "s",
         })
         .addItem("Show Notice", "notice", "checkbox", true)
-        .addColor("Spam Color", "color", "#6f00ff")
+        .addColor("Spam Color", "color", "#ff0000")
 
     let spamming = false
 
@@ -39,7 +39,7 @@
     }
 
     let stopSpam = function () {
-        setTimeout(panelInstance.destroy, 5000)
+        setTimeout(panelInstance.destroy, 30000)
         if (document.activeElement.id === "chatInput") ui.chat.hideInput()
         spamming = false
         vals.time = 0
@@ -76,10 +76,10 @@
             fields.wpm.setValue(`${Math.round(vals.wpm)}`);
             fields.missles.setValue(`${Math.round(vals.missiles)}`);
             
-            fields.time.setValue(`${Math.round(vals.time)}/${vals._customDuration || spamUi.getNumber("duration", 30)}s`);
+            fields.time.setValue(`${Math.round(vals.time)}/${vals._customDuration || spamUi.getNumber("duration", 10)}s`);
             fields.rate.setValue(`${Math.round(vals.rate)}/min`);
             
-            if (vals.time >= (vals._customDuration || spamUi.getNumber("duration", 30))) {
+            if (vals.time >= (vals._customDuration || spamUi.getNumber("duration", 10))) {
                 vals._customDuration = 0
                 stopSpam()
             }
@@ -102,7 +102,7 @@
         if (!spamming) {
             if (e.toLowerCase().startsWith("start spam")) {
                 panelInstance.create()
-                const duration = parseInt(e.split(" ")[2]) || spamUi.getNumber("duration", 30);
+                const duration = parseInt(e.split(" ")[2]) || spamUi.getNumber("duration", 10);
                 vals._startTime = 1
                 vals._customDuration = duration
                 startSpam(duration);

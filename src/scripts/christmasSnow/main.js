@@ -16,16 +16,16 @@
     const RGB = { r: 0xe8, g: 0xec, b: 0xf1 }; // fixed silver #e8ecf1
 
     // No numeric settings are shown in the UI; presets set these.
-    // Defaults match the "Light Flurry" preset.
+    // Defaults match the "Sparse / Subtle" preset.
     const NUMERIC = {
-        particleAmount: { def: 120, min: 0, max: 2000 },
-        strength: { def: 70, min: 0, max: 200 },
-        fallSpeed: { def: 45, min: 0, max: 400 },
-        wind: { def: 10, min: -300, max: 300 },
+        particleAmount: { def: 60, min: 0, max: 2000 },
+        strength: { def: 60, min: 0, max: 200 },
+        fallSpeed: { def: 35, min: 0, max: 400 },
+        wind: { def: 5, min: -300, max: 300 },
         sway: { def: 10, min: 0, max: 200 },
         minSize: { def: 0.8, min: 0.3, max: 10 },
-        maxSize: { def: 2.5, min: 0.5, max: 15 },
-        opacity: { def: 80, min: 0, max: 100 },
+        maxSize: { def: 2, min: 0.5, max: 15 },
+        opacity: { def: 70, min: 0, max: 100 },
     };
 
     const SHAPES = {

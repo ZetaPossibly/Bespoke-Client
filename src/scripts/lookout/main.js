@@ -82,7 +82,7 @@
             min: 0,
             max: 2,
             step: 0.05,
-            defaultValue: 0.5,
+            defaultValue: 0,
         })
         .addButton("Calibrate Positional", () => {
             positionalAxes.forEach((axis) => {
@@ -99,7 +99,7 @@
             min: 0,
             max: 50,
             step: 1,
-            defaultValue: 10,
+            defaultValue: 15,
         });
 
     const levelHorizonUi = lookoutUi.addCollapsible(
@@ -107,7 +107,7 @@
         { open: false },
     );
     levelHorizonUi
-        .addItem("Enabled", "LHEnabled", "checkbox", true)
+        .addItem("Enabled", "LHEnabled", "checkbox", false)
         .addSlider("Max Angle", "LHAngle", {
             min: 0,
             max: 90,
@@ -117,10 +117,10 @@
         });
 
     let update_settings = function () {
-        const smoothSpeed = lookoutUi.getNumber("snappiness", 15);
-        const deadzone = lookoutUi.getNumber("deadzone", 0);
+        const smoothSpeed = lookoutUi.getNumber("snappiness", 10);
+        const deadzone = lookoutUi.getNumber("deadzone", 15);
         const rotSens = lookoutUi.getNumber("RotationalSensitivity", 200);
-        const posSens = lookoutUi.getNumber("PositionalSensitivity", 0.5);
+        const posSens = lookoutUi.getNumber("PositionalSensitivity", 0);
 
         rotationalAxes.forEach((axis) => {
             axis.speed = smoothSpeed;
@@ -284,7 +284,7 @@
             applyTransformsToCamera();
     });
 
-    let processing_listener;
+    let visibilityChangeListener;
     const init = function () {
         let hasInit = false;
         setInterval(function () {
@@ -319,25 +319,30 @@
                     });
                     JEELIZFACEFILTER.toggle_pause(false);
 
-                    setTimeout(() => {axis.calibrate()}, 500)
+                    setTimeout(() => {
+                        [...rotationalAxes, ...positionalAxes].forEach((axis) =>
+                            axis.calibrate(),
+                        );
+                    }, 500);
 
                     // pause processing completely when the canvas is hidden
-                    processing_listener = document.addEventListener(
+                    visibilityChangeListener = () => {
+                        JEELIZFACEFILTER.toggle_pause(document.hidden);
+                    };
+                    document.addEventListener(
                         "visibilitychange",
-                        () => {
-                            if (document.hidden) {
-                                JEELIZFACEFILTER.toggle_pause(true);
-                            } else {
-                                JEELIZFACEFILTER.toggle_pause(false);
-                            }
-                        },
+                        visibilityChangeListener,
                     );
 
                     hasInit = true;
                 }
             } else {
-                if (processing_listener) {
-                    removeEventListener(processing_listener);
+                if (visibilityChangeListener) {
+                    document.removeEventListener(
+                        "visibilitychange",
+                        visibilityChangeListener,
+                    );
+                    visibilityChangeListener = null;
                 }
                 JEELIZFACEFILTER.destroy();
                 hasInit = false;
