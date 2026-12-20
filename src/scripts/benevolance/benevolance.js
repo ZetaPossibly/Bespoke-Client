@@ -1,7 +1,7 @@
 (function () {
   let mapTilesets = {
     "CartoDB Dark":
-      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
+      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=cb1_25qo_1_eb7846a120e7b449cea89184",
     Google: "https://mt0.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
     "GeoFS 3.9": "https://data.geo-fs.com/osm/{z}/{x}/{y}.png",
     "GeoFS 4.0": "https://data.geo-fs.com/osm25/{z}/{x}/{y}.png",
