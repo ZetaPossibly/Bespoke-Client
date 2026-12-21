@@ -1,5 +1,5 @@
 console.log("Loaded!")
-const baseUrl = "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/src/*";
+const baseUrl = "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/hmd/src/*";
 const getUrl = (path) => `${baseUrl.replace("*", path)}`;
 
 // (function() {
@@ -46,6 +46,7 @@ const scripts = {
     nametags: getUrl("scripts/nametags/main.js"),
     christmasSnow: getUrl("scripts/christmasSnow/main.js"),
     smoke: getUrl("scripts/smoke/main.js"),
+    hmd: getUrl("scripts/hmd/main.js"),
 
     //slew: getUrl("scripts/external/slew/slew.js") 
 }
