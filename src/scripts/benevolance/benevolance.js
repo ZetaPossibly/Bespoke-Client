@@ -64,12 +64,9 @@
                 left: 38%;
             }
 
-            .geofs-transparentUI .geofs-ui-left {
-                backdrop-filter: blur(5px);
-            }
-
             .geofs-transparentUI .geofs-list {
                 background: #0000003b;
+                backdrop-filter: blur(5px)
             }
 
             .geofs-transparentUI #Qantas94Heavy-ap {
