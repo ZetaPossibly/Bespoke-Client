@@ -11,8 +11,65 @@
     const TERRAIN_CLOSURE_FPM = -1000;
     const GEAR_HAGL_FT = 1000;
     const GEAR_MAX_KIAS = 140;
+    const RUNWAY_QUERY_MS = 500;
+    const AIRPORT_QUERY_MS = 1000;
+    const AIRPORT_CAP = 8;
+    const ILS_RANGE_M = 33000;
+    const GLIDE_SLOPE_RAD = 3 * (Math.PI / 180);
+    const EARTH_RADIUS_M = 6371000;
+    const METERS_PER_NM = 1852;
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+    const GLIDE_EXTEND_M = 10000;
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+        const p1 = lat1 * DEG2RAD;
+        const p2 = lat2 * DEG2RAD;
+        const dp = (lat2 - lat1) * DEG2RAD;
+        const dl = (lon2 - lon1) * DEG2RAD;
+        const sLat = Math.sin(dp / 2);
+        const sLon = Math.sin(dl / 2);
+        const a = sLat * sLat + Math.cos(p1) * Math.cos(p2) * sLon * sLon;
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+        return EARTH_RADIUS_M * c;
+    }
+
+    function bearingDegrees(lat1, lon1, lat2, lon2) {
+        const p1 = lat1 * DEG2RAD;
+        const p2 = lat2 * DEG2RAD;
+        const dl = (lon2 - lon1) * DEG2RAD;
+        const y = Math.sin(dl) * Math.cos(p2);
+        const x =
+            Math.cos(p1) * Math.sin(p2) -
+            Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+        return normalize360(Math.atan2(y, x) * RAD2DEG);
+    }
+
+    function parseWaypointAltMeters(alt) {
+        if (typeof alt === "number" && Number.isFinite(alt)) return alt * 0.3048;
+        const text = String(alt === undefined || alt === null ? "" : alt)
+            .trim()
+            .toUpperCase();
+        if (!text) return NaN;
+        if (text.indexOf("FL") === 0) {
+            const fl = parseFloat(text.slice(2));
+            return Number.isFinite(fl) ? fl * 100 * 0.3048 : NaN;
+        }
+        const feet = parseFloat(text);
+        return Number.isFinite(feet) ? feet * 0.3048 : NaN;
+    }
 
     function createSnapshot() {
+        const airportItems = [];
+        for (let i = 0; i < AIRPORT_CAP; i++) {
+            airportItems.push({
+                icao: "",
+                lat: 0,
+                lon: 0,
+                altM: 0,
+                distanceNm: 0,
+            });
+        }
         return {
             meta: {
                 valid: false,
@@ -57,6 +114,10 @@
                 turnRateDegSec: 0,
                 fpvWorldDir: [0, 0, 0],
                 fpvValid: false,
+                accFwd: 0,
+                accRight: 0,
+                accUp: 0,
+                accValid: false,
                 vspeeds: {
                     VS0: null,
                     VS: null,
@@ -95,6 +156,113 @@
                 terrainClosure: false,
                 checkGear: false,
             },
+            engines: {
+                count: 0,
+                rpm: 0,
+                n1Pct: 0,
+                n1Valid: false,
+                available: false,
+            },
+            nav: {
+                valid: false,
+                unitName: "",
+                unitType: "",
+                hasNavaid: false,
+                ident: "",
+                name: "",
+                navaidType: "",
+                lat: 0,
+                lon: 0,
+                elevationM: 0,
+                distanceM: NaN,
+                distanceNm: NaN,
+                bearingDeg: NaN,
+                inRange: false,
+                hasCourse: false,
+                courseDeg: NaN,
+                obsDeg: NaN,
+                courseDeviationDeg: NaN,
+                glideAngleDeviationDeg: NaN,
+                glideAngleDeg: NaN,
+                isTo: false,
+                ils: false,
+                isDst: false,
+                hdgDeg: NaN,
+            },
+            flightPlan: {
+                hasPlan: false,
+                count: 0,
+                activeIndex: -1,
+                activeValid: false,
+                activeIdent: "",
+                activeType: "",
+                activeLat: 0,
+                activeLon: 0,
+                activeAltM: 0,
+                distanceM: NaN,
+                distanceNm: NaN,
+                bearingDeg: NaN,
+                eteMin: NaN,
+                etaSeconds: NaN,
+                eteValid: false,
+                nextValid: false,
+                nextIdent: "",
+                nextType: "",
+                nextLat: 0,
+                nextLon: 0,
+                departureIdent: "",
+                destinationIdent: "",
+                destinationType: "",
+            },
+            autopilot: {
+                available: false,
+                on: false,
+                mode: "",
+                speedMode: "",
+                vnav: false,
+                courseDeg: NaN,
+                altitudeFt: NaN,
+                speedRaw: NaN,
+                speedIasKt: NaN,
+                verticalSpeedFpm: NaN,
+                targetVerticalSpeedFpm: NaN,
+                maxBankDeg: 25,
+                maxPitchDeg: 15,
+                minPitchDeg: -15,
+            },
+            radio: {
+                com1Raw: 0,
+                nav1Raw: 0,
+                adfRaw: 0,
+            },
+            wind: {
+                speedKnt: 0,
+                directionDeg: NaN,
+                valid: false,
+            },
+            runways: {
+                runway: {
+                    valid: false,
+                    icao: "",
+                    elevationM: 0,
+                    headingDeg: 0,
+                    lengthM: 0,
+                    widthM: 0,
+                    threshold1: [0, 0, 0],
+                    threshold2: [0, 0, 0],
+                    aiming: [0, 0, 0],
+                    corner1L: [0, 0, 0],
+                    corner1R: [0, 0, 0],
+                    corner2L: [0, 0, 0],
+                    corner2R: [0, 0, 0],
+                    approachStart: [0, 0, 0],
+                    gsStart: [0, 0, 0],
+                },
+            },
+            airports: {
+                count: 0,
+                items: airportItems,
+            },
         };
     }
 
@@ -103,6 +271,8 @@
     let lastAircraftId = null;
     let lastHeading360 = null;
     let lastTimeMs = 0;
+    let lastRunwayQueryMs = -Infinity;
+    let lastAirportQueryMs = -Infinity;
 
     function finiteNum(value, fallback) {
         return typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -156,6 +326,10 @@
         air.fpvWorldDir[1] = 0;
         air.fpvWorldDir[2] = 0;
         air.fpvValid = false;
+        air.accFwd = 0;
+        air.accRight = 0;
+        air.accUp = 0;
+        air.accValid = false;
         air.vspeeds.VS0 = null;
         air.vspeeds.VS = null;
         air.vspeeds.VFE = null;
@@ -191,6 +365,99 @@
         warnings.overspeed = false;
         warnings.terrainClosure = false;
         warnings.checkGear = false;
+
+        const engines = snapshot.engines;
+        engines.count = 0;
+        engines.rpm = 0;
+        engines.n1Pct = 0;
+        engines.n1Valid = false;
+        engines.available = false;
+
+        const nav = snapshot.nav;
+        nav.valid = false;
+        nav.unitName = "";
+        nav.unitType = "";
+        nav.hasNavaid = false;
+        nav.ident = "";
+        nav.name = "";
+        nav.navaidType = "";
+        nav.lat = 0;
+        nav.lon = 0;
+        nav.elevationM = 0;
+        nav.distanceM = NaN;
+        nav.distanceNm = NaN;
+        nav.bearingDeg = NaN;
+        nav.inRange = false;
+        nav.hasCourse = false;
+        nav.courseDeg = NaN;
+        nav.obsDeg = NaN;
+        nav.courseDeviationDeg = NaN;
+        nav.glideAngleDeviationDeg = NaN;
+        nav.glideAngleDeg = NaN;
+        nav.isTo = false;
+        nav.ils = false;
+        nav.isDst = false;
+        nav.hdgDeg = NaN;
+
+        const fp = snapshot.flightPlan;
+        fp.hasPlan = false;
+        fp.count = 0;
+        fp.activeIndex = -1;
+        fp.activeValid = false;
+        fp.activeIdent = "";
+        fp.activeType = "";
+        fp.activeLat = 0;
+        fp.activeLon = 0;
+        fp.activeAltM = 0;
+        fp.distanceM = NaN;
+        fp.distanceNm = NaN;
+        fp.bearingDeg = NaN;
+        fp.eteMin = NaN;
+        fp.etaSeconds = NaN;
+        fp.eteValid = false;
+        fp.nextValid = false;
+        fp.nextIdent = "";
+        fp.nextType = "";
+        fp.nextLat = 0;
+        fp.nextLon = 0;
+        fp.departureIdent = "";
+        fp.destinationIdent = "";
+        fp.destinationType = "";
+
+        const ap = snapshot.autopilot;
+        ap.available = false;
+        ap.on = false;
+        ap.mode = "";
+        ap.speedMode = "";
+        ap.vnav = false;
+        ap.courseDeg = NaN;
+        ap.altitudeFt = NaN;
+        ap.speedRaw = NaN;
+        ap.speedIasKt = NaN;
+        ap.verticalSpeedFpm = NaN;
+        ap.targetVerticalSpeedFpm = NaN;
+        ap.maxBankDeg = 25;
+        ap.maxPitchDeg = 15;
+        ap.minPitchDeg = -15;
+
+        const radio = snapshot.radio;
+        radio.com1Raw = 0;
+        radio.nav1Raw = 0;
+        radio.adfRaw = 0;
+
+        const wind = snapshot.wind;
+        wind.speedKnt = 0;
+        wind.directionDeg = NaN;
+        wind.valid = false;
+
+        const rw = snapshot.runways.runway;
+        rw.valid = false;
+        rw.icao = "";
+        rw.elevationM = 0;
+        rw.headingDeg = 0;
+        rw.lengthM = 0;
+        rw.widthM = 0;
+        snapshot.airports.count = 0;
     }
 
     function updateCaps(ac, av) {
@@ -231,9 +498,10 @@
             hasGearPart ||
             "gearInitiallyUp" in setup ||
             "gearOperationAllowedOnGround" in setup;
-        caps.hasAirbrakes = hasAirbrakePart;
+        caps.hasAirbrakes =
+            hasAirbrakePart || finiteNum(def.airbrakesTravelTime, 0) > 0;
         caps.hasFlaps =
-            finiteNum(def.flapsSteps, finiteNum(av.flapsSteps, 0)) > 0;
+            finiteNum(def.flapsSteps, finiteNum(setup.flapsSteps, 0)) > 0;
         caps.hasHookOrCatapult = hasHookPart;
 
         const vspeeds = def.Vspeeds || {};
@@ -268,6 +536,408 @@
         out[1] = y;
         out[2] = z;
         return true;
+    }
+
+    function writeOffsetLla(out, lat, lon, alt, eastM, northM, latRad) {
+        const cosLat = Math.max(1e-6, Math.cos(latRad));
+        out[0] = lat + northM / 111320;
+        out[1] = lon + eastM / (111320 * cosLat);
+        out[2] = alt;
+        return out;
+    }
+
+    function updateNavSnapshot(geofsRef, av) {
+        const navRoot = geofsRef.nav;
+        const nav = snapshot.nav;
+        nav.valid = false;
+        nav.unitName = "";
+        nav.unitType = "";
+        nav.hasNavaid = false;
+        nav.ident = "";
+        nav.name = "";
+        nav.navaidType = "";
+        nav.inRange = false;
+        nav.hasCourse = false;
+        nav.isTo = false;
+        nav.ils = false;
+        nav.isDst = false;
+        nav.courseDeg = NaN;
+        nav.obsDeg = NaN;
+        nav.courseDeviationDeg = NaN;
+        nav.glideAngleDeviationDeg = NaN;
+        nav.glideAngleDeg = NaN;
+        nav.distanceM = NaN;
+        nav.distanceNm = NaN;
+        nav.bearingDeg = NaN;
+        nav.hdgDeg = NaN;
+        if (!navRoot) return;
+        nav.hdgDeg = finiteNum(navRoot.HDG, NaN);
+
+        let unitName =
+            typeof navRoot.currentNAVUnitName === "string" ? navRoot.currentNAVUnitName : "";
+        let unit = navRoot.currentNAVUnit || null;
+        const units = navRoot.units;
+        if (units) {
+            if (unit && !unitName) {
+                for (const key in units) {
+                    if (!Object.prototype.hasOwnProperty.call(units, key)) continue;
+                    if (units[key] === unit) {
+                        unitName = key;
+                        break;
+                    }
+                }
+            }
+            if (!unit && unitName) unit = units[unitName] || null;
+        }
+        nav.unitName = unitName;
+        if (!unit) return;
+        const navaid = unit.navaid;
+        if (!navaid) return;
+        const typeDef =
+            navRoot.types && navaid.type ? navRoot.types[navaid.type] : null;
+
+        nav.hasNavaid = true;
+        nav.ident = String(navaid.ident || navaid.icao || navaid.name || "");
+        nav.name = String(navaid.name || "");
+        nav.navaidType = String(navaid.type || "");
+        nav.isDst = navaid.type === "DST";
+        nav.ils = !!(typeDef && typeDef.ILS);
+        nav.lat = finiteNum(navaid.lat, 0);
+        nav.lon = finiteNum(navaid.lon, 0);
+        nav.elevationM = finiteNum(navaid.elevation, 0);
+        nav.inRange = !!unit.inRange;
+        nav.hasCourse = Number.isFinite(unit.course);
+        nav.courseDeg = finiteNum(unit.course, NaN);
+        nav.obsDeg = finiteNum(unit.OBS, NaN);
+        nav.distanceM = finiteNum(unit.distance, NaN);
+        nav.distanceNm = Number.isFinite(nav.distanceM)
+            ? nav.distanceM / METERS_PER_NM
+            : NaN;
+        nav.bearingDeg = finiteNum(unit.bearing, NaN);
+        nav.courseDeviationDeg = finiteNum(unit.courseDeviation, NaN);
+        nav.glideAngleDeviationDeg = finiteNum(unit.glideAngleDeviation, NaN);
+        nav.glideAngleDeg = finiteNum(unit.glideAngle, NaN);
+        nav.isTo = unit.direction === "to";
+        nav.valid = true;
+    }
+
+    function updateFlightPlanSnapshot(geofsRef, av, lat, lon, altM) {
+        const fpRoot = geofsRef.flightPlan;
+        const fp = snapshot.flightPlan;
+        fp.hasPlan = false;
+        fp.count = 0;
+        fp.activeIndex = -1;
+        fp.activeValid = false;
+        fp.activeIdent = "";
+        fp.activeType = "";
+        fp.distanceM = NaN;
+        fp.distanceNm = NaN;
+        fp.bearingDeg = NaN;
+        fp.eteMin = NaN;
+        fp.etaSeconds = NaN;
+        fp.eteValid = false;
+        fp.nextValid = false;
+        fp.nextIdent = "";
+        fp.nextType = "";
+        fp.departureIdent = "";
+        fp.destinationIdent = "";
+        fp.destinationType = "";
+        if (!fpRoot) return;
+        const waypoints = Array.isArray(fpRoot.waypointArray)
+            ? fpRoot.waypointArray
+            : null;
+        const dep = fpRoot.departure;
+        const dst = fpRoot.destination;
+        if (dep) fp.departureIdent = String(dep.ident || dep.icao || "");
+        if (dst) {
+            fp.destinationIdent = String(dst.ident || dst.icao || "");
+            fp.destinationType = String(dst.type || "");
+        }
+        if (!waypoints || waypoints.length === 0) return;
+        fp.hasPlan = true;
+        fp.count = waypoints.length;
+
+        const active = fpRoot.trackedWaypoint;
+        if (!active) return;
+        const aLat = Number(active.lat);
+        const aLon = Number(active.lon);
+        if (!Number.isFinite(aLat) || !Number.isFinite(aLon)) return;
+        const activeId = Math.floor(finiteNum(active.id, -1));
+        fp.activeIndex = activeId;
+        fp.activeValid = true;
+        fp.activeIdent = String(active.ident || "");
+        fp.activeType = String(active.type || "");
+        fp.activeLat = aLat;
+        fp.activeLon = aLon;
+        let altMeters = parseWaypointAltMeters(active.alt);
+        const navaidElev = active.navaid
+            ? finiteNum(active.navaid.elevation, NaN)
+            : NaN;
+        if (active.type === "DST" || active.type === "RNW" || active.type === "ILS") {
+            if (Number.isFinite(navaidElev)) altMeters = navaidElev;
+        }
+        if (!Number.isFinite(altMeters)) {
+            altMeters = Number.isFinite(navaidElev) ? navaidElev : altM;
+        }
+        fp.activeAltM = altMeters;
+        fp.distanceM = haversineMeters(lat, lon, aLat, aLon);
+        fp.distanceNm = fp.distanceM / METERS_PER_NM;
+        fp.bearingDeg = bearingDegrees(lat, lon, aLat, aLon);
+
+        const gs = finiteNum(av && av.groundSpeedKnt, 0);
+        if (Number.isFinite(fp.distanceNm) && gs > 5) {
+            fp.eteMin = (fp.distanceNm / gs) * 60;
+            const compHours = finiteNum(av && av.compHours, NaN);
+            const compMinutes = finiteNum(av && av.compMinutes, NaN);
+            if (Number.isFinite(compHours) && Number.isFinite(compMinutes)) {
+                let eta =
+                    compHours * 3600 + compMinutes * 60 + fp.eteMin * 60;
+                eta = ((eta % 86400) + 86400) % 86400;
+                fp.etaSeconds = eta;
+            }
+            fp.eteValid = true;
+        }
+
+        const nextIdx = activeId >= 0 ? activeId + 1 : -1;
+        const next = nextIdx >= 0 && nextIdx < waypoints.length ? waypoints[nextIdx] : null;
+        if (next) {
+            const nLat = Number(next.lat);
+            const nLon = Number(next.lon);
+            if (Number.isFinite(nLat) && Number.isFinite(nLon)) {
+                fp.nextValid = true;
+                fp.nextIdent = String(next.ident || "");
+                fp.nextType = String(next.type || "");
+                fp.nextLat = nLat;
+                fp.nextLon = nLon;
+            }
+        }
+    }
+
+    function updateAutopilotSnapshot(geofsRef, av) {
+        const apRoot = geofsRef.autopilot;
+        const ap = snapshot.autopilot;
+        ap.available = !!snapshot.caps.hasAutopilot;
+        ap.on = !!(apRoot && apRoot.on);
+        ap.mode = apRoot && typeof apRoot.mode === "string" ? apRoot.mode : "";
+        ap.speedMode =
+            apRoot && typeof apRoot.speedMode === "string" ? apRoot.speedMode : "";
+        ap.vnav = !!(apRoot && apRoot.VNAV);
+        const values = (apRoot && apRoot.values) || {};
+        ap.courseDeg = finiteNum(values.course, NaN);
+        ap.altitudeFt = finiteNum(values.altitude, NaN);
+        ap.speedRaw = finiteNum(values.speed, NaN);
+        ap.speedIasKt = finiteNum(values.IAS, NaN);
+        ap.verticalSpeedFpm =
+            values.verticalSpeed === null || values.verticalSpeed === undefined
+                ? NaN
+                : finiteNum(values.verticalSpeed, NaN);
+        ap.targetVerticalSpeedFpm = finiteNum(apRoot && apRoot.targetVerticalSpeed, NaN);
+        const def = (apRoot && apRoot.definition) || {};
+        ap.maxBankDeg = finiteNum(def.maxBankAngle, 25);
+        ap.maxPitchDeg = finiteNum(def.maxPitchAngle, 15);
+        ap.minPitchDeg = finiteNum(def.minPitchAngle, -15);
+
+        const radioRoot = geofsRef.radio;
+        const units = radioRoot && radioRoot.units;
+        const radio = snapshot.radio;
+        if (units) {
+            const com = units.COM1 || {};
+            const nav = units.NAV1 || {};
+            const adf = units.ADF || {};
+            radio.com1Raw = finiteNum(com.rawFrequency, finiteNum(com.frequency, 0));
+            radio.nav1Raw = finiteNum(nav.rawFrequency, finiteNum(nav.frequency, 0));
+            radio.adfRaw = finiteNum(adf.rawFrequency, finiteNum(adf.frequency, 0));
+        } else {
+            radio.com1Raw = 0;
+            radio.nav1Raw = 0;
+            radio.adfRaw = 0;
+        }
+
+        const wind = snapshot.wind;
+        const speed = finiteNum(av && av.windSpeed, NaN);
+        const dir = finiteNum(av && av.windDirection, NaN);
+        if (Number.isFinite(speed) && Number.isFinite(dir)) {
+            wind.valid = true;
+            wind.speedKnt = speed;
+            wind.directionDeg = normalize360(dir);
+        } else {
+            wind.valid = false;
+            wind.speedKnt = 0;
+            wind.directionDeg = NaN;
+        }
+    }
+
+    function updateRunwaySnapshot(geofsRef, lat, lon, now, force) {
+        if (!force && now - lastRunwayQueryMs < RUNWAY_QUERY_MS) return;
+        lastRunwayQueryMs = now;
+        const rw = snapshot.runways.runway;
+        rw.valid = false;
+        const runwaysRoot = geofsRef.runways;
+        const near = runwaysRoot && runwaysRoot.nearRunways;
+        if (!near) return;
+        let best = null;
+        let bestDistSq = Infinity;
+        for (const key in near) {
+            if (!Object.prototype.hasOwnProperty.call(near, key)) continue;
+            const candidate = near[key];
+            if (!candidate || !candidate.icao || !candidate.threshold1) continue;
+            const t1 = candidate.threshold1;
+            const cLat = Number(t1[0]);
+            const cLon = Number(t1[1]);
+            if (!Number.isFinite(cLat) || !Number.isFinite(cLon)) continue;
+            const dLat = (cLat - lat) * 111320;
+            const dLon = (cLon - lon) * 111320 * Math.cos(lat * DEG2RAD);
+            const dsq = dLat * dLat + dLon * dLon;
+            if (dsq < bestDistSq) {
+                bestDistSq = dsq;
+                best = candidate;
+            }
+        }
+        if (!best) return;
+        if (best.elevationSet !== true) return;
+        const t1 = best.threshold1;
+        const t2 = best.threshold2;
+        if (!t1 || !t2) return;
+        const lat1 = Number(t1[0]);
+        const lon1 = Number(t1[1]);
+        const elev = Number(t1[2]);
+        const lat2 = Number(t2[0]);
+        const lon2 = Number(t2[1]);
+        const elev2 = Number(t2[2]);
+        if (
+            !Number.isFinite(lat1) ||
+            !Number.isFinite(lon1) ||
+            !Number.isFinite(elev) ||
+            !Number.isFinite(lat2) ||
+            !Number.isFinite(lon2) ||
+            !Number.isFinite(elev2)
+        ) {
+            return;
+        }
+        const heading = finiteNum(best.heading, NaN);
+        if (!Number.isFinite(heading)) return;
+        const lengthM = Math.max(
+            1,
+            finiteNum(best.lengthMeters, finiteNum(best.lengthFeet, 0) * 0.3048),
+        );
+        const widthM = Math.max(
+            1,
+            finiteNum(best.widthMeters, finiteNum(best.widthFeet, 0) * 0.3048) || 45,
+        );
+        const hRad = heading * DEG2RAD;
+        const dirEast = Math.sin(hRad);
+        const dirNorth = Math.cos(hRad);
+        const rightEast = Math.cos(hRad);
+        const rightNorth = -Math.sin(hRad);
+        const latRad = lat1 * DEG2RAD;
+        const halfW = widthM / 2;
+
+        rw.icao = String(best.icao || "");
+        rw.elevationM = elev;
+        rw.headingDeg = heading;
+        rw.lengthM = lengthM;
+        rw.widthM = widthM;
+        rw.threshold1[0] = lat1;
+        rw.threshold1[1] = lon1;
+        rw.threshold1[2] = elev;
+        rw.threshold2[0] = lat2;
+        rw.threshold2[1] = lon2;
+        rw.threshold2[2] = elev2;
+
+        const aim = best.aimingPointLla1;
+        if (aim && Number.isFinite(Number(aim[0])) && Number.isFinite(Number(aim[1]))) {
+            rw.aiming[0] = Number(aim[0]);
+            rw.aiming[1] = Number(aim[1]);
+            rw.aiming[2] = Number.isFinite(Number(aim[2])) ? Number(aim[2]) : elev;
+        } else {
+            writeOffsetLla(
+                rw.aiming,
+                lat1,
+                lon1,
+                elev,
+                dirEast * 350,
+                dirNorth * 350,
+                latRad,
+            );
+        }
+
+        writeOffsetLla(rw.corner1L, lat1, lon1, elev, -rightEast * halfW, -rightNorth * halfW, latRad);
+        writeOffsetLla(rw.corner1R, lat1, lon1, elev, rightEast * halfW, rightNorth * halfW, latRad);
+        writeOffsetLla(rw.corner2L, lat2, lon2, elev2, -rightEast * halfW, -rightNorth * halfW, latRad);
+        writeOffsetLla(rw.corner2R, lat2, lon2, elev2, rightEast * halfW, rightNorth * halfW, latRad);
+        writeOffsetLla(
+            rw.approachStart,
+            lat1,
+            lon1,
+            elev,
+            -dirEast * GLIDE_EXTEND_M,
+            -dirNorth * GLIDE_EXTEND_M,
+            latRad,
+        );
+        writeOffsetLla(
+            rw.gsStart,
+            lat1,
+            lon1,
+            elev + Math.tan(GLIDE_SLOPE_RAD) * GLIDE_EXTEND_M,
+            -dirEast * GLIDE_EXTEND_M,
+            -dirNorth * GLIDE_EXTEND_M,
+            latRad,
+        );
+        rw.valid = true;
+    }
+
+    function updateAirportSnapshot(geofsRef, lat, lon, cfg, now, force) {
+        if (!force && now - lastAirportQueryMs < AIRPORT_QUERY_MS) return;
+        lastAirportQueryMs = now;
+        const airports = snapshot.airports;
+        airports.count = 0;
+        const list = geofsRef.mainAirportList;
+        if (!list) return;
+        let rangeNm = finiteNum(cfg && cfg.nearbyAirportRangeNm, 20);
+        rangeNm = Math.max(1, Math.min(100, rangeNm));
+        const rangeM = rangeNm * METERS_PER_NM;
+        const cosLat = Math.max(0.1, Math.cos(lat * DEG2RAD));
+        const rangeLat = rangeNm / 60 + 0.05;
+        const rangeLon = rangeNm / (60 * cosLat) + 0.05;
+        const items = airports.items;
+        let count = 0;
+        for (const icao in list) {
+            if (!Object.prototype.hasOwnProperty.call(list, icao)) continue;
+            const entry = list[icao];
+            if (!entry) continue;
+            const aLat = Number(entry[0]);
+            const aLon = Number(entry[1]);
+            if (!Number.isFinite(aLat) || !Number.isFinite(aLon)) continue;
+            if (Math.abs(aLat - lat) > rangeLat) continue;
+            if (Math.abs(aLon - lon) > rangeLon) continue;
+            const distM = haversineMeters(lat, lon, aLat, aLon);
+            if (!(distM <= rangeM)) continue;
+            const distNm = distM / METERS_PER_NM;
+            let insertAt = count;
+            for (let i = 0; i < count; i++) {
+                if (distNm < items[i].distanceNm) {
+                    insertAt = i;
+                    break;
+                }
+            }
+            if (insertAt >= AIRPORT_CAP) continue;
+            const lastIndex = Math.min(count, AIRPORT_CAP - 1);
+            for (let j = lastIndex; j > insertAt; j--) {
+                items[j].icao = items[j - 1].icao;
+                items[j].lat = items[j - 1].lat;
+                items[j].lon = items[j - 1].lon;
+                items[j].altM = items[j - 1].altM;
+                items[j].distanceNm = items[j - 1].distanceNm;
+            }
+            const item = items[insertAt];
+            item.icao = String(icao);
+            item.lat = aLat;
+            item.lon = aLon;
+            item.altM = finiteNum(Number(entry[2]), 0);
+            item.distanceNm = distNm;
+            if (count < AIRPORT_CAP) count++;
+        }
+        airports.count = count;
     }
 
     function collectSnapshot(nowMs, cfg) {
@@ -369,13 +1039,24 @@
         air.aoa = finiteNum(av.aoa, 0);
         air.loadFactor = finiteNum(av.loadFactor, 0);
         air.slipball = finiteNum(av.slipball, 0);
-        air.vspeeds.VS0 = readVspeed(av.VS0);
-        air.vspeeds.VS = readVspeed(av.VS);
-        air.vspeeds.VFE = readVspeed(av.VFE);
-        air.vspeeds.VNO = readVspeed(av.VNO);
-        air.vspeeds.VNE = readVspeed(av.VNE);
-        air.vspeeds.VMO = readVspeed(av.VMO);
-        air.vspeeds.MMO = readVspeed(av.MMO);
+        const airCaps = snapshot.caps;
+        if (airCaps.hasVSpeeds) {
+            air.vspeeds.VS0 = readVspeed(av.VS0);
+            air.vspeeds.VS = readVspeed(av.VS);
+            air.vspeeds.VFE = readVspeed(av.VFE);
+            air.vspeeds.VNO = readVspeed(av.VNO);
+            air.vspeeds.VNE = readVspeed(av.VNE);
+            air.vspeeds.VMO = readVspeed(av.VMO);
+            air.vspeeds.MMO = readVspeed(av.MMO);
+        } else {
+            air.vspeeds.VS0 = null;
+            air.vspeeds.VS = null;
+            air.vspeeds.VFE = null;
+            air.vspeeds.VNO = null;
+            air.vspeeds.VNE = null;
+            air.vspeeds.VMO = null;
+            air.vspeeds.MMO = null;
+        }
 
         const heading360 = attitude.heading360;
         if (m.paused) {
@@ -425,6 +1106,49 @@
             air.fpvValid = false;
         }
 
+        const accX = av.accX;
+        const accY = av.accY;
+        const accZ = av.accZ;
+        if (
+            typeof accX === "number" &&
+            typeof accY === "number" &&
+            typeof accZ === "number" &&
+            Number.isFinite(accX) &&
+            Number.isFinite(accY) &&
+            Number.isFinite(accZ)
+        ) {
+            air.accValid = true;
+            air.accRight = accX;
+            air.accFwd = accY;
+            air.accUp = accZ;
+        } else {
+            air.accValid = false;
+            air.accRight = 0;
+            air.accFwd = 0;
+            air.accUp = 0;
+        }
+
+        const engines = snapshot.engines;
+        const engineCount = Math.max(
+            0,
+            Math.floor(finiteNum(snapshot.caps.engineCount, 0)),
+        );
+        engines.count = engineCount;
+        engines.available = engineCount > 0;
+        if (engines.available) {
+            engines.rpm = finiteNum(av.rpm, finiteNum(av.rpmLeft, 0));
+            const n1Raw = finiteNum(
+                av.N1Pct1,
+                finiteNum(av.N1PctLeft, finiteNum(av.N1PctRight, NaN)),
+            );
+            engines.n1Valid = Number.isFinite(n1Raw);
+            engines.n1Pct = engines.n1Valid ? n1Raw : 0;
+        } else {
+            engines.rpm = 0;
+            engines.n1Valid = false;
+            engines.n1Pct = 0;
+        }
+
         const alt = snapshot.alt;
         alt.mslFt = finiteNum(av.altitude, altM * METERS_TO_FEET);
         alt.qnhFt = finiteNum(av.QNHFeet, 0);
@@ -440,15 +1164,16 @@
         alt.oatC = finiteNum(av.oat, finiteNum(av.airTemp, 0));
 
         const config = snapshot.config;
-        config.gearPos = finiteNum(av.gearPosition, 0);
-        config.gearTarget = finiteNum(av.gearTarget, 0);
-        config.flapsTarget = finiteNum(av.flapsTarget, 0);
-        config.flapsSteps = finiteNum(av.flapsSteps, 0);
-        config.airbrakesPos = finiteNum(av.airbrakesPosition, 0);
-        config.airbrakesArmed = !!av.airbrakesArmed;
+        const configCaps = snapshot.caps;
+        config.gearPos = configCaps.hasGear ? finiteNum(av.gearPosition, 0) : 0;
+        config.gearTarget = configCaps.hasGear ? finiteNum(av.gearTarget, 0) : 0;
+        config.flapsTarget = configCaps.hasFlaps ? finiteNum(av.flapsTarget, 0) : 0;
+        config.flapsSteps = configCaps.hasFlaps ? finiteNum(av.flapsSteps, 0) : 0;
+        config.airbrakesPos = configCaps.hasAirbrakes ? finiteNum(av.airbrakesPosition, 0) : 0;
+        config.airbrakesArmed = configCaps.hasAirbrakes ? !!av.airbrakesArmed : false;
         config.parkingBrake = !!av.parkingBrake;
-        config.onCatapult = !!av.onCatapult;
-        config.hookTension = finiteNum(av.arrestingHookTension, 0);
+        config.onCatapult = configCaps.hasHookOrCatapult ? !!av.onCatapult : false;
+        config.hookTension = configCaps.hasHookOrCatapult ? finiteNum(av.arrestingHookTension, 0) : 0;
 
         const warnings = snapshot.warnings;
         const grounded = av.groundContact === 1 || av.groundContact === true;
@@ -464,6 +1189,12 @@
             config.flapsTarget <= 0 &&
             air.kias < GEAR_MAX_KIAS;
 
+        updateNavSnapshot(geofsRef, av);
+        updateFlightPlanSnapshot(geofsRef, av, lat, lon, altM);
+        updateAutopilotSnapshot(geofsRef, av);
+        updateRunwaySnapshot(geofsRef, lat, lon, now, aircraftChanged);
+        updateAirportSnapshot(geofsRef, lat, lon, cfg, now, aircraftChanged);
+
         return snapshot;
     }
 
@@ -471,6 +1202,8 @@
         lastAircraftId = null;
         lastHeading360 = null;
         lastTimeMs = 0;
+        lastRunwayQueryMs = -Infinity;
+        lastAirportQueryMs = -Infinity;
         snapshot.meta.valid = false;
         snapshot.meta.paused = false;
         snapshot.meta.insideView = false;

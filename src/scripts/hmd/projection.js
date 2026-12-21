@@ -6,10 +6,37 @@
     HMD.projectionLoaded = true;
 
     const DIRECTION_RANGE_M = 10000;
+    const DEG2RAD = Math.PI / 180;
+
+    function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+    }
+
+    function finiteOr(v, fallback) {
+        return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+    }
+
+    function dot3(a, b) {
+        return a.x * b.x + a.y * b.y + a.z * b.z;
+    }
+
+    function invalidProjection(out) {
+        const result = out || {};
+        result.x = NaN;
+        result.y = NaN;
+        result.inFront = false;
+        result.inCanvas = false;
+        result.inAperture = false;
+        return result;
+    }
 
     class ProjectionService {
         constructor() {
             this.rangeMeters = DIRECTION_RANGE_M;
+            this.viewportW = 0;
+            this.viewportH = 0;
+            this.viewer = null;
+            this._enu = null;
             this.aperture = {
                 shape: "rect",
                 x: 0,
@@ -20,9 +47,13 @@
                 cy: 0,
                 radiusX: 0,
                 radiusY: 0,
+                cornerRadius: 0,
             };
             this.scratch = null;
             this._ensureScratch();
+            this._frameId = 0;
+            this.frame = null;
+            this._ensureFrame();
         }
 
         _ensureScratch() {
@@ -45,13 +76,52 @@
                     up: new Cartesian3(),
                 },
                 clamped: { x: 0, y: 0, angleRad: 0, clamped: false },
+                nose: { x: NaN, y: NaN, inFront: false, inCanvas: false, inAperture: false },
             };
             return true;
+        }
+
+        _ensureFrame() {
+            if (this.frame) return this.frame;
+            const self = this;
+            this.frame = {
+                frameId: 0,
+                mode: "monitor",
+                canvasW: 0,
+                canvasH: 0,
+                dpr: 1,
+                pxPerDeg: 1,
+                aperture: this.aperture,
+                enu: null,
+                cameraAllowed: true,
+                apertureVisible: false,
+                cameraElevRad: 0,
+                cameraRollRad: 0,
+                ghostHorizonY: NaN,
+                noseX: NaN,
+                noseY: NaN,
+                noseInFront: false,
+                projectWorld(lla, out) {
+                    return self.projectWorld(lla, out);
+                },
+                projectDirection(dir, out) {
+                    return self.projectDirection(dir, out);
+                },
+                projectAzEl(azDeg, elDeg, out) {
+                    return self.projectAzEl(azDeg, elDeg, out);
+                },
+                clampToAperture(x, y, inFront, margin, out) {
+                    return self.clampToAperture(x, y, inFront, margin, out);
+                },
+            };
+            return this.frame;
         }
 
         setViewport(width, height) {
             const w = Number.isFinite(width) && width > 0 ? width : 0;
             const h = Number.isFinite(height) && height > 0 ? height : 0;
+            this.viewportW = w;
+            this.viewportH = h;
             const ap = this.aperture;
             ap.shape = "rect";
             ap.x = 0;
@@ -62,45 +132,114 @@
             ap.cy = h / 2;
             ap.radiusX = w / 2;
             ap.radiusY = h / 2;
+            ap.cornerRadius = 0;
             return ap;
         }
 
         setAperture(aperture) {
             if (!aperture) return this.aperture;
             const ap = this.aperture;
-            ap.shape = aperture.shape || "rect";
-            ap.x = Number.isFinite(aperture.x) ? aperture.x : 0;
-            ap.y = Number.isFinite(aperture.y) ? aperture.y : 0;
-            ap.w = Number.isFinite(aperture.w) ? aperture.w : 0;
-            ap.h = Number.isFinite(aperture.h) ? aperture.h : 0;
-            ap.cx = Number.isFinite(aperture.cx) ? aperture.cx : ap.x + ap.w / 2;
-            ap.cy = Number.isFinite(aperture.cy) ? aperture.cy : ap.y + ap.h / 2;
-            ap.radiusX = Number.isFinite(aperture.radiusX)
-                ? aperture.radiusX
-                : ap.shape === "circle"
-                  ? Math.min(ap.w, ap.h) / 2
-                  : ap.w / 2;
-            ap.radiusY = Number.isFinite(aperture.radiusY)
-                ? aperture.radiusY
-                : ap.shape === "circle"
-                  ? Math.min(ap.w, ap.h) / 2
-                  : ap.h / 2;
+            ap.shape =
+                aperture.shape === "circle" || aperture.shape === "roundRect"
+                    ? aperture.shape
+                    : "rect";
+            ap.w = Math.max(0, finiteOr(aperture.w, 0));
+            ap.h = Math.max(0, finiteOr(aperture.h, 0));
+            ap.cx = finiteOr(aperture.cx, finiteOr(aperture.x, 0) + ap.w / 2);
+            ap.cy = finiteOr(aperture.cy, finiteOr(aperture.y, 0) + ap.h / 2);
+            ap.x = finiteOr(aperture.x, ap.cx - ap.w / 2);
+            ap.y = finiteOr(aperture.y, ap.cy - ap.h / 2);
+            ap.radiusX = finiteOr(
+                aperture.radiusX,
+                ap.shape === "circle" ? Math.min(ap.w, ap.h) / 2 : ap.w / 2,
+            );
+            ap.radiusY = finiteOr(
+                aperture.radiusY,
+                ap.shape === "circle" ? Math.min(ap.w, ap.h) / 2 : ap.h / 2,
+            );
+            if (ap.shape === "roundRect") {
+                ap.cornerRadius = Math.max(
+                    0,
+                    Math.min(
+                        finiteOr(aperture.cornerRadius, Math.min(ap.w, ap.h) * 0.18),
+                        ap.w / 2,
+                        ap.h / 2,
+                    ),
+                );
+            } else {
+                ap.cornerRadius = 0;
+            }
             return ap;
         }
 
-        projectWorld(lla, out) {
-            const result = out || { x: NaN, y: NaN, inFront: false };
-            result.x = NaN;
-            result.y = NaN;
-            result.inFront = false;
-            if (!lla || lla.length < 3) return result;
-            if (!this._ensureScratch()) return result;
-
+        _resolveViewer() {
+            if (this.viewer) return this.viewer;
             const geofsRef = window.geofs;
-            const viewer = geofsRef && geofsRef.api && geofsRef.api.viewer;
+            return geofsRef && geofsRef.api && geofsRef.api.viewer;
+        }
+
+        _insideRoundRect(x, y, cx, cy, hx, hy, r) {
+            const dx = Math.abs(x - cx);
+            const dy = Math.abs(y - cy);
+            if (dx > hx || dy > hy) return false;
+            const qx = dx - (hx - r);
+            const qy = dy - (hy - r);
+            if (qx <= 0 || qy <= 0) return true;
+            return qx * qx + qy * qy <= r * r;
+        }
+
+        _insideAperture(x, y) {
+            const ap = this.aperture;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+            if (!(ap.w > 0) || !(ap.h > 0)) return false;
+            if (ap.shape === "circle") {
+                if (!(ap.radiusX > 0) || !(ap.radiusY > 0)) return false;
+                const nx = (x - ap.cx) / ap.radiusX;
+                const ny = (y - ap.cy) / ap.radiusY;
+                return nx * nx + ny * ny <= 1;
+            }
+            if (ap.shape === "roundRect") {
+                return this._insideRoundRect(
+                    x,
+                    y,
+                    ap.cx,
+                    ap.cy,
+                    ap.w / 2,
+                    ap.h / 2,
+                    ap.cornerRadius,
+                );
+            }
+            return x >= ap.x && x <= ap.x + ap.w && y >= ap.y && y <= ap.y + ap.h;
+        }
+
+        _finalizeProjection(result) {
+            if (!result.inFront) {
+                result.inCanvas = false;
+                result.inAperture = false;
+                return result;
+            }
+            const x = result.x;
+            const y = result.y;
+            result.inCanvas =
+                Number.isFinite(x) &&
+                Number.isFinite(y) &&
+                x >= 0 &&
+                x <= this.viewportW &&
+                y >= 0 &&
+                y <= this.viewportH;
+            result.inAperture = this._insideAperture(x, y);
+            return result;
+        }
+
+        projectWorld(lla, out) {
+            const result = out || {};
+            if (!lla || lla.length < 3) return invalidProjection(result);
+            if (!this._ensureScratch()) return invalidProjection(result);
+
+            const viewer = this._resolveViewer();
             const scene = viewer && viewer.scene;
             const camera = scene && scene.camera;
-            if (!scene || !camera) return result;
+            if (!scene || !camera) return invalidProjection(result);
 
             const lat = lla[0];
             const lon = lla[1];
@@ -113,7 +252,7 @@
                 !Number.isFinite(lon) ||
                 !Number.isFinite(alt)
             ) {
-                return result;
+                return invalidProjection(result);
             }
 
             const Cesium = window.Cesium;
@@ -127,7 +266,7 @@
             );
             Cesium.Cartesian3.subtract(scratch.target, camera.positionWC, scratch.diff);
             if (Cesium.Cartesian3.dot(camera.directionWC, scratch.diff) <= 0) {
-                return result;
+                return invalidProjection(result);
             }
             const projected = Cesium.SceneTransforms.worldToWindowCoordinates(
                 scene,
@@ -139,21 +278,18 @@
                 !Number.isFinite(projected.x) ||
                 !Number.isFinite(projected.y)
             ) {
-                return result;
+                return invalidProjection(result);
             }
             result.x = projected.x;
             result.y = projected.y;
             result.inFront = true;
-            return result;
+            return this._finalizeProjection(result);
         }
 
         projectDirection(unitWorldDir, out) {
-            const result = out || { x: NaN, y: NaN, inFront: false };
-            result.x = NaN;
-            result.y = NaN;
-            result.inFront = false;
-            if (!unitWorldDir) return result;
-            if (!this._ensureScratch()) return result;
+            const result = out || {};
+            if (!unitWorldDir) return invalidProjection(result);
+            if (!this._ensureScratch()) return invalidProjection(result);
 
             let dx;
             let dy;
@@ -175,15 +311,14 @@
                 !Number.isFinite(dy) ||
                 !Number.isFinite(dz)
             ) {
-                return result;
+                return invalidProjection(result);
             }
-            if (dx === 0 && dy === 0 && dz === 0) return result;
+            if (dx === 0 && dy === 0 && dz === 0) return invalidProjection(result);
 
-            const geofsRef = window.geofs;
-            const viewer = geofsRef && geofsRef.api && geofsRef.api.viewer;
+            const viewer = this._resolveViewer();
             const scene = viewer && viewer.scene;
             const camera = scene && scene.camera;
-            if (!scene || !camera) return result;
+            if (!scene || !camera) return invalidProjection(result);
 
             const Cesium = window.Cesium;
             const scratch = this.scratch;
@@ -197,7 +332,7 @@
             Cesium.Cartesian3.add(camera.positionWC, scratch.target, scratch.target);
             Cesium.Cartesian3.subtract(scratch.target, camera.positionWC, scratch.diff);
             if (Cesium.Cartesian3.dot(camera.directionWC, scratch.diff) <= 0) {
-                return result;
+                return invalidProjection(result);
             }
             const projected = Cesium.SceneTransforms.worldToWindowCoordinates(
                 scene,
@@ -209,12 +344,32 @@
                 !Number.isFinite(projected.x) ||
                 !Number.isFinite(projected.y)
             ) {
-                return result;
+                return invalidProjection(result);
             }
             result.x = projected.x;
             result.y = projected.y;
             result.inFront = true;
-            return result;
+            return this._finalizeProjection(result);
+        }
+
+        projectAzEl(azDeg, elDeg, out) {
+            const result = out || {};
+            const enu = this._enu;
+            if (!enu || !Number.isFinite(azDeg) || !Number.isFinite(elDeg)) {
+                return invalidProjection(result);
+            }
+            const az = azDeg * DEG2RAD;
+            const el = elDeg * DEG2RAD;
+            const ce = Math.cos(el);
+            const se = Math.sin(el);
+            const eastAmt = ce * Math.sin(az);
+            const northAmt = ce * Math.cos(az);
+            const dir = this.scratch ? this.scratch.dir : null;
+            if (!dir || !this._ensureScratch()) return invalidProjection(result);
+            dir.x = enu.east.x * eastAmt + enu.north.x * northAmt + enu.up.x * se;
+            dir.y = enu.east.y * eastAmt + enu.north.y * northAmt + enu.up.y * se;
+            dir.z = enu.east.z * eastAmt + enu.north.z * northAmt + enu.up.z * se;
+            return this.projectDirection(dir, result);
         }
 
         getEnuFrame(lla, out) {
@@ -261,6 +416,185 @@
             return frame;
         }
 
+        buildFrameContext(viewer, snap, cfg) {
+            this._ensureScratch();
+            const frame = this._ensureFrame();
+            this._frameId++;
+            frame.frameId = this._frameId;
+            const safeCfg = cfg || {};
+            this.viewer = viewer || null;
+            const scene = viewer && viewer.scene;
+            const camera = scene && scene.camera;
+            const canvasW = this.viewportW;
+            const canvasH = this.viewportH;
+            const dpr = window.devicePixelRatio || 1;
+            frame.canvasW = canvasW;
+            frame.canvasH = canvasH;
+            frame.dpr = dpr;
+            frame.aperture = this.aperture;
+
+            let pxPerDeg = 1;
+            if (canvasW > 0 && canvasH > 0 && camera && camera.frustum) {
+                const fov = finiteOr(camera.frustum.fov, 1.4);
+                const aspect = canvasW / canvasH;
+                const fovy = finiteOr(
+                    camera.frustum.fovy,
+                    2 * Math.atan(Math.tan(fov / 2) / (aspect > 0 ? aspect : 1)),
+                );
+                if (fovy > 0.0001 && fovy < Math.PI) {
+                    const focalPx = canvasH / 2 / Math.tan(fovy / 2);
+                    if (Number.isFinite(focalPx) && focalPx > 0) {
+                        pxPerDeg = focalPx * DEG2RAD;
+                    }
+                }
+            }
+            frame.pxPerDeg = pxPerDeg;
+
+            const enu = this.getEnuFrame(snap && snap.attitude ? snap.attitude.lla : null, this.scratch.enuFrame);
+            this._enu = enu;
+            frame.enu = enu;
+            frame.cameraElevRad = 0;
+            frame.cameraRollRad = 0;
+            if (enu && camera && camera.directionWC && camera.rightWC && camera.upWC) {
+                frame.cameraElevRad = Math.asin(
+                    clamp(dot3(camera.directionWC, enu.up), -1, 1),
+                );
+                frame.cameraRollRad = Math.atan2(
+                    dot3(enu.up, camera.rightWC),
+                    dot3(enu.up, camera.upWC),
+                );
+            }
+
+            const att = snap && snap.attitude ? snap.attitude : null;
+            const forward = att && att.worldRotation ? att.worldRotation[1] : null;
+            const nose = this.scratch.nose;
+            invalidProjection(nose);
+            if (
+                enu &&
+                forward &&
+                Number.isFinite(forward[0]) &&
+                Number.isFinite(forward[1]) &&
+                Number.isFinite(forward[2])
+            ) {
+                const dir = this.scratch.dir;
+                dir.x =
+                    enu.east.x * forward[0] +
+                    enu.north.x * forward[1] +
+                    enu.up.x * forward[2];
+                dir.y =
+                    enu.east.y * forward[0] +
+                    enu.north.y * forward[1] +
+                    enu.up.y * forward[2];
+                dir.z =
+                    enu.east.z * forward[0] +
+                    enu.north.z * forward[1] +
+                    enu.up.z * forward[2];
+                this.projectDirection(dir, nose);
+            }
+            frame.noseX = nose.x;
+            frame.noseY = nose.y;
+            frame.noseInFront = nose.inFront;
+
+            const mode =
+                safeCfg.registrationMode === "hud" ||
+                safeCfg.registrationMode === "monitor" ||
+                safeCfg.registrationMode === "helmet"
+                    ? safeCfg.registrationMode
+                    : "helmet";
+            frame.mode = mode;
+            let apertureVisible = false;
+
+            if (mode === "monitor") {
+                this.setAperture({
+                    shape: "rect",
+                    x: 0,
+                    y: 0,
+                    w: canvasW,
+                    h: canvasH,
+                    cx: canvasW / 2,
+                    cy: canvasH / 2,
+                    radiusX: canvasW / 2,
+                    radiusY: canvasH / 2,
+                });
+                apertureVisible = canvasW > 0 && canvasH > 0;
+            } else if (mode === "helmet") {
+                const visorDeg = clamp(finiteOr(safeCfg.visorFovDeg, 40), 20, 50);
+                const base = visorDeg * pxPerDeg;
+                const shape = safeCfg.visorShape === "circle" ? "circle" : "roundRect";
+                let w;
+                let h;
+                if (shape === "circle") {
+                    w = h = Math.min(base, canvasW, canvasH);
+                } else {
+                    w = Math.min(base, canvasW);
+                    h = Math.min(base * 0.78, canvasH);
+                }
+                let eyeOffset = 0;
+                if (safeCfg.eyeSide === "left") eyeOffset = -0.3 * base;
+                else if (safeCfg.eyeSide === "right") eyeOffset = 0.3 * base;
+                const cx = canvasW / 2 + eyeOffset;
+                const cy = canvasH / 2;
+                this.setAperture({
+                    shape: shape,
+                    x: cx - w / 2,
+                    y: cy - h / 2,
+                    w: w,
+                    h: h,
+                    cx: cx,
+                    cy: cy,
+                    radiusX: w / 2,
+                    radiusY: h / 2,
+                });
+                apertureVisible = w > 0 && h > 0 && canvasW > 0 && canvasH > 0;
+            } else {
+                const hudDeg = clamp(finiteOr(safeCfg.hudFovDeg, 40), 20, 80);
+                const base = hudDeg * pxPerDeg;
+                const w = Math.min(base, canvasW);
+                const h = Math.min(base * 0.78, canvasH);
+                const inFront = !!(nose.inFront && Number.isFinite(nose.x) && Number.isFinite(nose.y));
+                const cx = inFront ? nose.x : -1e6;
+                const cy = inFront ? nose.y : -1e6;
+                this.setAperture({
+                    shape: "roundRect",
+                    x: cx - w / 2,
+                    y: cy - h / 2,
+                    w: w,
+                    h: h,
+                    cx: cx,
+                    cy: cy,
+                    radiusX: w / 2,
+                    radiusY: h / 2,
+                });
+                apertureVisible =
+                    inFront &&
+                    w > 0 &&
+                    h > 0 &&
+                    cx + w / 2 > 0 &&
+                    cx - w / 2 < canvasW &&
+                    cy + h / 2 > 0 &&
+                    cy - h / 2 < canvasH;
+            }
+            frame.apertureVisible = apertureVisible;
+            const focalPxForGhost = frame.pxPerDeg / DEG2RAD;
+            const ghostRaw =
+                frame.aperture.cy +
+                Math.tan(clamp(frame.cameraElevRad, -1.25, 1.25)) * focalPxForGhost;
+            frame.ghostHorizonY = clamp(
+                ghostRaw,
+                frame.aperture.y + 22,
+                frame.aperture.y + Math.max(22, frame.aperture.h - 22),
+            );
+
+            const cameraMode = snap && snap.meta ? snap.meta.cameraMode : "";
+            frame.cameraAllowed =
+                cameraMode === "cockpit" ||
+                (cameraMode === "follow" && !!safeCfg.allowFollow) ||
+                (cameraMode === "chase" && !!safeCfg.allowChase) ||
+                (cameraMode === "free" && !!safeCfg.allowFree);
+
+            return frame;
+        }
+
         clampToAperture(x, y, inFront, margin, out) {
             const result = out || (this.scratch ? this.scratch.clamped : null);
             if (!result) return { x: 0, y: 0, angleRad: 0, clamped: false };
@@ -268,7 +602,6 @@
             const cx = ap.cx;
             const cy = ap.cy;
             const m = Number.isFinite(margin) && margin > 0 ? margin : 0;
-
             const hasPoint =
                 !!inFront && Number.isFinite(x) && Number.isFinite(y);
             let dx = hasPoint ? x - cx : NaN;
@@ -299,6 +632,48 @@
                 const uy = Math.sin(angle);
                 result.x = cx + ux * rx;
                 result.y = cy + uy * ry;
+                result.angleRad = angle;
+                result.clamped = true;
+                return result;
+            }
+
+            if (ap.shape === "roundRect") {
+                const hx = Math.max(0, ap.w / 2 - m);
+                const hy = Math.max(0, ap.h / 2 - m);
+                const r = Math.max(
+                    0,
+                    Math.min(Math.max(0, ap.cornerRadius - m), hx, hy),
+                );
+                let inside = false;
+                if (hasPoint) {
+                    inside = this._insideRoundRect(x, y, cx, cy, hx, hy, r);
+                }
+                if (inside) {
+                    result.x = x;
+                    result.y = y;
+                    result.angleRad = Math.atan2(dy, dx);
+                    result.clamped = false;
+                    return result;
+                }
+                if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) {
+                    dx = 0;
+                    dy = -1;
+                }
+                const angle = Math.atan2(dy, dx);
+                const ux = Math.cos(angle);
+                const uy = Math.sin(angle);
+                let lo = 0;
+                let hi = Math.hypot(hx, hy) + Math.max(hx, hy);
+                for (let i = 0; i < 20; i++) {
+                    const mid = (lo + hi) / 2;
+                    if (this._insideRoundRect(cx + ux * mid, cy + uy * mid, cx, cy, hx, hy, r)) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                result.x = cx + ux * lo;
+                result.y = cy + uy * lo;
                 result.angleRad = angle;
                 result.clamped = true;
                 return result;
@@ -345,5 +720,9 @@
 
     HMD.ProjectionService = ProjectionService;
     HMD.createProjectionService = () => new ProjectionService();
+    HMD.buildFrameContext = (viewer, snap, cfg) => {
+        if (!HMD.projection) return null;
+        return HMD.projection.buildFrameContext(viewer, snap, cfg);
+    };
     HMD.DIRECTION_RANGE_M = DIRECTION_RANGE_M;
 })();

@@ -1,0 +1,511 @@
+(function () {
+    "use strict";
+
+    const HMD = (window.HMD = window.HMD || {});
+    if (HMD.navLoaded) return;
+    HMD.navLoaded = true;
+
+    const L = HMD.layers;
+    if (!L) {
+        console.error("[HMD] nav.js requires layers.js to load first.");
+        return;
+    }
+
+    const clamp = L.clamp;
+    const finiteOr = L.finiteOr;
+    const wrap180 = L.wrap180;
+    const lineOpt = L.lineOpt;
+    const textOpt = L.textOpt;
+    const panelOpt = L.panelOpt;
+    const fillOpt = L.fillOpt;
+    const getLayout = L.getLayout;
+
+    const DEG2RAD = Math.PI / 180;
+    const MODES = ["FLIGHT", "NAV", "APPROACH", "CUSTOM"];
+    const LINES = ["", "", "", "", ""];
+
+    const NAV_BUGS =
+        HMD.navBugs ||
+        (HMD.navBugs = {
+            headingBugDeg: NaN,
+            speedBugKt: NaN,
+            altitudeBugFt: NaN,
+            active: false,
+        });
+
+    const point = { x: NaN, y: NaN, inFront: false, inCanvas: false, inAperture: false };
+    const clamped = { x: 0, y: 0, angleRad: 0, clamped: false };
+    const lla = [0, 0, 0];
+    const diamondPts = [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+    ];
+    const DIAMOND_OPTS = Object.create(null);
+    function diamondOpt(color, width) {
+        const key = color + ":" + width;
+        let o = DIAMOND_OPTS[key];
+        if (!o) {
+            o = { color: color, width: width, halo: true, closed: true };
+            DIAMOND_OPTS[key] = o;
+        }
+        return o;
+    }
+
+    function drawDiamond(draw, ctx, x, y, size, color, width, hollow) {
+        diamondPts[0].x = x;
+        diamondPts[0].y = y - size;
+        diamondPts[1].x = x + size;
+        diamondPts[1].y = y;
+        diamondPts[2].x = x;
+        diamondPts[2].y = y + size;
+        diamondPts[3].x = x - size;
+        diamondPts[3].y = y;
+        draw.polyline(ctx, diamondPts, diamondOpt(color, width));
+        if (!hollow) {
+            draw.circle(ctx, x, y, Math.max(1.4, size * 0.28), fillOpt(color));
+        }
+    }
+
+    function pad2(n) {
+        return n < 10 ? "0" + n : String(n);
+    }
+
+    function pad3(deg) {
+        const v = Math.round(((deg % 360) + 360) % 360);
+        return v < 10 ? "00" + v : v < 100 ? "0" + v : String(v);
+    }
+
+    function formatEte(min) {
+        const total = Math.max(0, Math.round(min * 60));
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        if (h > 0) return h + ":" + pad2(m);
+        return pad2(m) + ":" + pad2(s);
+    }
+
+    function formatEta(sec) {
+        const total = ((Math.round(sec) % 86400) + 86400) % 86400;
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        return pad2(h) + ":" + pad2(m) + "Z";
+    }
+
+    function freqText(raw) {
+        return raw > 0 ? (raw / 1000).toFixed(3) : "";
+    }
+
+    function updateNavBugs(snap, cfg) {
+        NAV_BUGS.headingBugDeg = NaN;
+        NAV_BUGS.speedBugKt = NaN;
+        NAV_BUGS.altitudeBugFt = NaN;
+        NAV_BUGS.active = false;
+        if (!snap || !snap.meta || !snap.meta.valid) return;
+        const nav = snap.nav;
+        const ap = snap.autopilot;
+        const showCdi = !cfg || cfg.showNavCdi !== false;
+        const showAp = !cfg || cfg.showNavAutopilot !== false;
+        if (showCdi) {
+            if (nav && nav.valid && nav.hasCourse && Number.isFinite(nav.courseDeg)) {
+                NAV_BUGS.headingBugDeg = nav.courseDeg;
+            } else if (ap && ap.available && Number.isFinite(ap.courseDeg)) {
+                NAV_BUGS.headingBugDeg = ap.courseDeg;
+            }
+        }
+        if (showAp && ap && ap.available && ap.on) {
+            NAV_BUGS.active = true;
+            if (Number.isFinite(ap.speedIasKt)) NAV_BUGS.speedBugKt = ap.speedIasKt;
+            if (Number.isFinite(ap.altitudeFt)) NAV_BUGS.altitudeBugFt = ap.altitudeFt;
+        }
+    }
+    HMD.updateNavBugs = updateNavBugs;
+
+    // ------------------------------------------------------------------
+    // nav.waypointCue
+    // ------------------------------------------------------------------
+    function renderWaypointCue(ctx, snap, tracks, frame, draw, cfg) {
+        const lay = getLayout(frame, cfg, snap);
+        const ap = frame.aperture;
+        const fp = snap.flightPlan;
+        const nav = snap.nav;
+
+        let lat = NaN;
+        let lon = NaN;
+        let altM = 0;
+        let ident = "";
+        let valid = false;
+        if (fp.activeValid) {
+            lat = fp.activeLat;
+            lon = fp.activeLon;
+            altM = fp.activeAltM;
+            ident = fp.activeIdent;
+            valid = true;
+        } else if (
+            nav.valid &&
+            nav.hasNavaid &&
+            Number.isFinite(nav.lat) &&
+            Number.isFinite(nav.lon)
+        ) {
+            lat = nav.lat;
+            lon = nav.lon;
+            altM = finiteOr(nav.elevationM, finiteOr(snap.attitude.lla[2], 0));
+            ident = nav.ident;
+            valid = true;
+        }
+        if (!valid) return;
+
+        lla[0] = lat;
+        lla[1] = lon;
+        lla[2] = altM;
+        frame.projectWorld(lla, point);
+        const onScreen =
+            point.inFront && Number.isFinite(point.x) && Number.isFinite(point.y);
+        frame.clampToAperture(onScreen ? point.x : NaN, onScreen ? point.y : NaN, onScreen, 20, clamped);
+
+        const size = lay.dense ? 6 : lay.compact ? 7.5 : 9;
+        const textSize = lay.dense ? 8 : lay.compact ? 9 : 10;
+        if (onScreen && !clamped.clamped) {
+            drawDiamond(draw, ctx, clamped.x, clamped.y, size, "info", 1.6, false);
+            draw.haloText(
+                ctx,
+                ident || "WPT",
+                clamped.x,
+                clamped.y - size - 8,
+                textOpt("info", textSize, "center"),
+            );
+            let dist = NaN;
+            if (fp.activeValid && Number.isFinite(fp.distanceNm)) dist = fp.distanceNm;
+            else if (nav.valid && Number.isFinite(nav.distanceNm)) dist = nav.distanceNm;
+            if (Number.isFinite(dist)) {
+                draw.haloText(
+                    ctx,
+                    dist.toFixed(1) + " NM",
+                    clamped.x,
+                    clamped.y + size + 11,
+                    textOpt("secondary", textSize, "center"),
+                );
+            }
+            return;
+        }
+
+        drawDiamond(draw, ctx, clamped.x, clamped.y, size * 0.8, "info", 1.5, true);
+        draw.chevron(ctx, clamped.x, clamped.y, 7, clamped.angleRad, lineOpt("info", 1.8, true));
+        const bearing = fp.activeValid ? fp.bearingDeg : nav.bearingDeg;
+        const heading = finiteOr(snap.attitude.heading360, 0);
+        const delta = Number.isFinite(bearing) ? wrap180(bearing - heading) : NaN;
+        let label = ident || "WPT";
+        if (Number.isFinite(delta)) {
+            label += " " + (delta >= 0 ? "R" : "L") + Math.abs(Math.round(delta)) + "°";
+        }
+        const cosA = Math.cos(clamped.angleRad);
+        const tx = clamp(
+            clamped.x - cosA * 14,
+            ap.x + 4,
+            ap.x + ap.w - 4,
+        );
+        const ty = clamp(
+            clamped.y - Math.sin(clamped.angleRad) * 14,
+            ap.y + 12,
+            ap.y + ap.h - 8,
+        );
+        const align = cosA > 0.35 ? "right" : cosA < -0.35 ? "left" : "center";
+        draw.haloText(ctx, label, tx, ty, textOpt("info", textSize, align));
+    }
+
+    // ------------------------------------------------------------------
+    // nav.dataBlock
+    // ------------------------------------------------------------------
+    function renderDataBlock(ctx, snap, tracks, frame, draw, cfg) {
+        const lay = getLayout(frame, cfg, snap);
+        const ap = frame.aperture;
+        const nav = snap.nav;
+        const fp = snap.flightPlan;
+
+        let l1 = "";
+        if (fp.activeValid) {
+            l1 = "WPT " + (fp.activeIdent || "---") + (fp.activeType ? " " + fp.activeType : "");
+        } else if (nav.valid && nav.hasNavaid) {
+            l1 = "NAV " + (nav.ident || "---") + (nav.navaidType ? " " + nav.navaidType : "");
+        } else {
+            l1 = "NAV ---";
+        }
+
+        let bearing = NaN;
+        let dist = NaN;
+        if (fp.activeValid && Number.isFinite(fp.distanceNm)) {
+            bearing = fp.bearingDeg;
+            dist = fp.distanceNm;
+        } else if (nav.valid) {
+            bearing = nav.bearingDeg;
+            dist = nav.distanceNm;
+        }
+        const src = nav.valid && nav.unitName ? nav.unitName : "---";
+        let l2;
+        if (lay.dense) {
+            l2 = "";
+            if (Number.isFinite(dist)) l2 += dist.toFixed(1) + "NM";
+            if (Number.isFinite(bearing)) l2 += (l2 ? " " : "") + pad3(bearing) + "°";
+            if (!l2) l2 = "SRC " + src;
+        } else {
+            l2 = "SRC " + src;
+            if (Number.isFinite(bearing)) l2 += "  BRG " + pad3(bearing) + "°";
+            if (Number.isFinite(dist)) l2 += "  " + dist.toFixed(1) + " NM";
+        }
+
+        let l3 = "";
+        if (fp.eteValid && Number.isFinite(fp.eteMin)) {
+            l3 = "ETE " + formatEte(fp.eteMin);
+            if (Number.isFinite(fp.etaSeconds)) l3 += "  ETA " + formatEta(fp.etaSeconds);
+        } else {
+            l3 = "ETE ---";
+        }
+
+        let l4 = "";
+        if (fp.nextValid) l4 = "NEXT " + (fp.nextIdent || "---");
+
+        let l5 = "";
+        const com = freqText(snap.radio.com1Raw);
+        const navFreq = freqText(snap.radio.nav1Raw);
+        const adf = snap.radio.adfRaw > 0 ? Math.round(snap.radio.adfRaw) + " kHz" : "";
+        if (com) l5 += "COM1 " + com;
+        if (navFreq) l5 += (l5 ? "  " : "") + "NAV1 " + navFreq;
+        if (adf) l5 += (l5 ? "  " : "") + "ADF " + adf;
+
+        LINES[0] = l1;
+        LINES[1] = l2;
+        LINES[2] = l3;
+        LINES[3] = l4;
+        LINES[4] = l5;
+        const lineCount = lay.dense ? 2 : lay.compact ? 3 : 5;
+        let count = 0;
+        let maxLen = 0;
+        for (let i = 0; i < lineCount; i++) {
+            if (!LINES[i]) continue;
+            count++;
+            if (LINES[i].length > maxLen) maxLen = LINES[i].length;
+        }
+        if (count === 0) return;
+
+        const size = lay.dense ? 8 : lay.compact ? 9 : 10;
+        const lineH = size + 4;
+        const panelMaxW = lay.dense ? Math.min(ap.w - 12, ap.w * 0.42) : ap.w - 12;
+        const w = Math.min(panelMaxW, Math.ceil(maxLen * size * 0.62) + 16);
+        const h = count * lineH + 8;
+        const x = ap.x + 6;
+        let y = lay.compact ? lay.headingY + 26 : ap.y + 8;
+        if (y + h > ap.y + ap.h - 4) y = Math.max(ap.y + 4, ap.y + ap.h - 4 - h);
+        const color = nav.valid || fp.activeValid ? "primary" : "muted";
+        draw.panel(ctx, x, y, w, h, panelOpt(color));
+        draw.cornerBox(ctx, x, y, w, h, 4, lineOpt(color, 1.1, true));
+        let row = 0;
+        for (let i = 0; i < lineCount; i++) {
+            const text = LINES[i];
+            if (!text) continue;
+            const ty = y + 4 + lineH * (row + 0.5);
+            draw.haloText(
+                ctx,
+                text,
+                x + 7,
+                ty,
+                textOpt(row === 0 ? color : "secondary", size, "left"),
+            );
+            row++;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // nav.cdiAndBugs
+    // ------------------------------------------------------------------
+    function renderCdi(ctx, snap, tracks, frame, draw, cfg) {
+        const nav = snap.nav;
+        if (!nav || !nav.valid || !nav.hasCourse) return;
+        if (nav.ils && cfg.showIlsScales !== false) return;
+        const lay = getLayout(frame, cfg, snap);
+        const ap = frame.aperture;
+        const cx = lay.cx;
+        let y = Math.min(lay.cy + ap.h * 0.22, ap.y + ap.h - (lay.compact ? 44 : 68));
+        if (y < ap.y + 40) y = ap.y + 40;
+        let halfW = lay.dense ? 32 : lay.compact ? 44 : Math.min(ap.w * 0.18, 72);
+        const maxHalf = Math.max(12, (ap.w - 24) / 2);
+        if (halfW > maxHalf) halfW = maxHalf;
+        const fullScale = nav.ils ? 2.5 : 10;
+        const textSize = lay.dense ? 8 : lay.compact ? 9 : 10;
+        const valid = nav.inRange && Number.isFinite(nav.courseDeviationDeg);
+        const color = valid ? "primary" : "muted";
+
+        draw.line(ctx, cx - halfW, y, cx + halfW, y, lineOpt("secondary", 1.2, true));
+        for (let i = -2; i <= 2; i++) {
+            const tx = cx + (halfW / 2) * i;
+            const tick = i === 0 ? 5 : 3;
+            draw.line(ctx, tx, y - tick, tx, y + tick, lineOpt("secondary", 1.1, true));
+        }
+        const dev = finiteOr(nav.courseDeviationDeg, NaN);
+        const needleX = cx + clamp(valid ? dev / fullScale : 0, -1, 1) * halfW;
+        drawDiamond(
+            draw,
+            ctx,
+            needleX,
+            y,
+            lay.compact ? 6 : 7,
+            color,
+            valid ? 1.8 : 1.3,
+            !valid,
+        );
+        draw.haloText(
+            ctx,
+            "CDI " + (nav.unitName || "---") + (nav.ident ? " " + nav.ident : ""),
+            cx - halfW,
+            y - (lay.compact ? 13 : 15),
+            textOpt("secondary", textSize, "left"),
+        );
+        draw.haloText(
+            ctx,
+            valid ? (nav.isTo ? "TO" : "FROM") : "NO SIG",
+            cx + halfW,
+            y - (lay.compact ? 13 : 15),
+            textOpt(valid ? "primary" : "warning", textSize, "right"),
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // nav.wind
+    // ------------------------------------------------------------------
+    function renderWind(ctx, snap, tracks, frame, draw, cfg) {
+        const wind = snap.wind;
+        if (!wind || !wind.valid) return;
+        const lay = getLayout(frame, cfg, snap);
+        const ap = frame.aperture;
+        const textSize = lay.dense ? 8 : lay.compact ? 9 : 10;
+        const radius = lay.compact ? 14 : 18;
+        const x = ap.x + ap.w - (lay.compact ? 34 : 56);
+        const y = ap.y + radius + (lay.compact ? 20 : 22);
+        draw.circle(ctx, x, y, radius, lineOpt("secondary", 1.1, true));
+        const speed = finiteOr(wind.speedKnt, 0);
+        if (speed < 0.5) {
+            draw.circle(ctx, x, y, 2, fillOpt("secondary"));
+        } else {
+            const heading = finiteOr(snap.attitude.heading360, 0);
+            const rel =
+                cfg.windMode === "true" ? wind.directionDeg : wind.directionDeg - heading;
+            const angle = (rel - 90) * DEG2RAD;
+            const len = radius - 4;
+            const tipX = x + Math.cos(angle) * len;
+            const tipY = y + Math.sin(angle) * len;
+            draw.line(ctx, x, y, tipX, tipY, lineOpt("info", 1.6, true));
+            draw.chevron(ctx, tipX, tipY, 6, angle, lineOpt("info", 1.6, true));
+        }
+        const label = lay.compact
+            ? "W " + Math.round(speed) + "KT " + pad3(wind.directionDeg) + "°"
+            : "WIND " + pad3(wind.directionDeg) + "° " + Math.round(speed) + " KT";
+        draw.haloText(
+            ctx,
+            label,
+            x,
+            y + radius + 11,
+            textOpt("secondary", textSize, "center"),
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // nav.autopilotFma
+    // ------------------------------------------------------------------
+    function renderAutopilotFma(ctx, snap, tracks, frame, draw, cfg) {
+        const ap = snap.autopilot;
+        if (!ap || !ap.available) return;
+        const lay = getLayout(frame, cfg, snap);
+        const aperture = frame.aperture;
+        const size = lay.dense ? 8 : lay.compact ? 9 : 10;
+        const on = !!ap.on;
+        let lat = "---";
+        if (on) {
+            if (ap.mode === "NAV") lat = "NAV";
+            else if (ap.mode === "NOR") lat = "ARM NAV";
+            else if (ap.mode === "HDG") lat = "HDG";
+            else lat = ap.mode || "HDG";
+        }
+        let speedText = "SPD ---";
+        if (Number.isFinite(ap.speedRaw)) {
+            if (ap.speedMode === "mach") speedText = "MACH " + ap.speedRaw.toFixed(2);
+            else {
+                const kt = Number.isFinite(ap.speedIasKt) ? ap.speedIasKt : ap.speedRaw;
+                speedText = "SPD " + Math.round(kt);
+            }
+        }
+        let altText = "ALT ---";
+        if (ap.vnav) altText = "VNAV";
+        else if (Number.isFinite(ap.altitudeFt)) altText = "ALT " + Math.round(ap.altitudeFt);
+
+        let text;
+        if (lay.dense) {
+            text = on ? "AP ON " + lat : "AP OFF";
+        } else {
+            text = "AP " + (on ? "ON " + lat : "OFF") + "  " + speedText + "  " + altText;
+        }
+        const w = Math.ceil(text.length * size * 0.62 + 16);
+        const h = size + 10;
+        const x = clamp(lay.cx - w / 2, aperture.x + 6, Math.max(aperture.x + 6, aperture.x + aperture.w - 6 - w));
+        const y = lay.dense
+            ? lay.headingY + 34
+            : lay.compact
+              ? lay.headingY + 84
+              : lay.headingY + 40;
+        const color = on ? "primary" : "secondary";
+        draw.panel(ctx, x, y - h / 2, w, h, panelOpt(color));
+        draw.cornerBox(ctx, x, y - h / 2, w, h, 4, lineOpt(color, 1.1, true));
+        draw.haloText(ctx, text, x + w / 2, y, textOpt(color, size, "center"));
+    }
+
+    HMD.registerLayer({
+        id: "nav.waypointCue",
+        group: "nav",
+        order: 210,
+        minDeclutter: "MEDIUM",
+        displayModes: MODES,
+        isVisible: (cfg) => cfg.showNavWaypoint !== false,
+        render: renderWaypointCue,
+    });
+    HMD.registerLayer({
+        id: "nav.dataBlock",
+        group: "nav",
+        order: 220,
+        minDeclutter: "MEDIUM",
+        displayModes: MODES,
+        isVisible: (cfg, snap) =>
+            cfg.showNavDataBlock !== false &&
+            ((snap.flightPlan && (snap.flightPlan.activeValid || snap.flightPlan.hasPlan)) ||
+                (snap.nav && snap.nav.hasNavaid)),
+        render: renderDataBlock,
+    });
+    HMD.registerLayer({
+        id: "nav.cdiAndBugs",
+        group: "nav",
+        order: 230,
+        minDeclutter: "MEDIUM",
+        displayModes: MODES,
+        isVisible: (cfg) => cfg.showNavCdi !== false,
+        render: renderCdi,
+    });
+    HMD.registerLayer({
+        id: "nav.wind",
+        group: "nav",
+        order: 240,
+        minDeclutter: "MEDIUM",
+        displayModes: MODES,
+        isVisible: (cfg) => cfg.showNavWind !== false,
+        render: renderWind,
+    });
+    HMD.registerLayer({
+        id: "nav.autopilotFma",
+        group: "nav",
+        order: 250,
+        minDeclutter: "MEDIUM",
+        displayModes: MODES,
+        isVisible: (cfg, snap) =>
+            cfg.showNavAutopilot !== false && !!(snap.caps && snap.caps.hasAutopilot),
+        render: renderAutopilotFma,
+    });
+
+    HMD.navLayersReady = true;
+})();

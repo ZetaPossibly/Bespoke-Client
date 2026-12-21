@@ -17,6 +17,7 @@
     let store = null;
     let input = null;
     let projection = null;
+    let draw = null;
 
     let active = false;
     let surfaceActive = false;
@@ -186,6 +187,18 @@
         const cfg = store.cfg;
         const snapshot = HMD.collectSnapshot(performance.now(), cfg);
         if (!snapshot.meta.valid) return;
+        const frame = projection.buildFrameContext(viewer, snapshot, cfg);
+        const registry = HMD.layerRegistry;
+        if (draw) draw.update(cfg);
+        if (draw && registry && frame.cameraAllowed && frame.apertureVisible) {
+            ctx.save();
+            if (frame.mode !== "monitor") draw.clipAperture(ctx, frame.aperture);
+            registry.render(ctx, snapshot, null, frame, draw, cfg);
+            ctx.restore();
+        }
+        if (draw && registry && registry.hasFaults()) {
+            registry.drawFaults(ctx, frame, draw);
+        }
         if (cfg.calibration) drawCalibration(ctx, snapshot);
     }
 
@@ -330,6 +343,7 @@
     function enable() {
         if (active) return;
         active = true;
+        if (HMD.layerRegistry && HMD.layerRegistry.resetFaults) HMD.layerRegistry.resetFaults();
         if (!store) return;
         store.attach();
         if (!input) {
@@ -371,10 +385,14 @@
 
         await loadScripts({
             profiles: getUrl("scripts/hmd/profiles.js"),
+            primitives: getUrl("scripts/hmd/primitives.js"),
             config: getUrl("scripts/hmd/config.js"),
             data: getUrl("scripts/hmd/data.js"),
             projection: getUrl("scripts/hmd/projection.js"),
             input: getUrl("scripts/hmd/input.js"),
+            layers: getUrl("scripts/hmd/layers.js"),
+            nav: getUrl("scripts/hmd/nav.js"),
+            approach: getUrl("scripts/hmd/approach.js"),
         });
 
         if (
@@ -382,7 +400,9 @@
             typeof HMD.ProjectionService !== "function" ||
             typeof HMD.createInput !== "function" ||
             typeof HMD.collectSnapshot !== "function" ||
-            typeof HMD.nextDisplayMode !== "function"
+            typeof HMD.nextDisplayMode !== "function" ||
+            typeof HMD.createDraw !== "function" ||
+            !HMD.layerRegistry
         ) {
             console.error("[HMD] Core modules did not load.");
             return;
@@ -391,16 +411,19 @@
         section = new window.BUIM("Helmet Mounted Display", PREFIX);
         store = new HMD.ConfigStore(section);
         projection = new HMD.ProjectionService();
+        draw = HMD.createDraw();
         setupScratch();
 
         HMD.section = section;
         HMD.store = store;
         HMD.cfg = store.cfg;
         HMD.projection = projection;
+        HMD.draw = draw;
         HMD.enable = enable;
         HMD.disable = disable;
         HMD.isEnabled = () => active;
         HMD.isSurfaceActive = () => surfaceActive;
+        HMD.getFrame = () => projection.frame;
 
         store.on("enabled", (enabled) => handleConfigChange("enabled", enabled));
         section.on("toggle", (enabled) => {
