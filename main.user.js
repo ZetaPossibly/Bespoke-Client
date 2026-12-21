@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Bespoke Client
+// @name         Bespoke Client [HMD BRANCH]
 // @namespace    http://tampermonkey.net/
 // @version      1.0
 // @description  A bespoke client for GeoFS, by Zeta
@@ -17,7 +17,7 @@ await loadClient();
 async function loadClient() {
     try {
         const response = await fetch(
-            "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/main/src/main.js",
+            "https://raw.githubusercontent.com/ZetaPossibly/Bespoke-Client/hmd/src/main.js",
         );
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);

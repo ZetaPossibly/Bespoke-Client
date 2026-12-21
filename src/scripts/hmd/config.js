@@ -1,0 +1,457 @@
+(function () {
+    "use strict";
+
+    const HMD = (window.HMD = window.HMD || {});
+    if (HMD.configLoaded) return;
+    HMD.configLoaded = true;
+
+    const PREFIX = "hmd";
+    const DEFAULT_SHORTCUT_UNBOUND = "Unbound";
+
+    const GROUPS = [
+        { id: "General", label: "General", open: true },
+        { id: "Display", label: "Display", open: true },
+        { id: "Core", label: "Core", open: true },
+        { id: "Shortcuts", label: "Shortcuts", open: false },
+    ];
+
+    const SETTINGS_SCHEMA = [
+        {
+            key: "enabled",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "General",
+            label: "HMD Enabled",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "profile",
+            type: "dropdown",
+            buimType: "dropdown",
+            buimGroup: "Display",
+            label: "Profile",
+            options: HMD.getProfileOptions(),
+            default: "military",
+            affectsProfile: false,
+        },
+        {
+            key: "displayMode",
+            type: "dropdown",
+            buimType: "dropdown",
+            buimGroup: "Display",
+            label: "Display Mode",
+            options: HMD.getDisplayModeOptions(),
+            default: "FLIGHT",
+            affectsProfile: true,
+        },
+        {
+            key: "calibration",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Core",
+            label: "Calibration Overlay",
+            default: false,
+            affectsProfile: false,
+        },
+        {
+            key: "toggleHmd",
+            type: "shortcut",
+            buimType: "shortcut",
+            buimGroup: "Shortcuts",
+            label: "Toggle HMD",
+            default: "KeyI&,false&,false&,false&,false",
+            affectsProfile: false,
+        },
+        {
+            key: "cycleDisplayMode",
+            type: "shortcut",
+            buimType: "shortcut",
+            buimGroup: "Shortcuts",
+            label: "Cycle Display Mode",
+            default: "KeyL&,false&,false&,false&,false",
+            affectsProfile: false,
+        },
+        {
+            key: "designateNext",
+            type: "shortcut",
+            buimType: "shortcut",
+            buimGroup: "Shortcuts",
+            label: "Designate Next Track",
+            default: "KeyD&,false&,false&,false&,false",
+            affectsProfile: false,
+        },
+    ];
+
+    const schemaByKey = new Map();
+    for (const def of SETTINGS_SCHEMA) schemaByKey.set(def.key, def);
+
+    function normalizeHex(raw) {
+        const match = /^#?([0-9a-f]{6})$/i.exec(String(raw ?? "").trim());
+        return match ? "#" + match[1].toLowerCase() : null;
+    }
+
+    function fallbackValue(def) {
+        if (def.default !== undefined) return def.default;
+        switch (def.type) {
+            case "checkbox":
+                return false;
+            case "dropdown": {
+                const values = Object.values(def.options || {});
+                return values.length > 0 ? String(values[0]) : "";
+            }
+            case "slider":
+            case "number":
+                return Number.isFinite(def.min) ? def.min : 0;
+            case "color":
+                return "#ffffff";
+            case "shortcut":
+                return DEFAULT_SHORTCUT_UNBOUND;
+            default:
+                return "";
+        }
+    }
+
+    function normalizeValue(def, raw) {
+        const fallback = fallbackValue(def);
+        switch (def.type) {
+            case "checkbox": {
+                if (typeof raw === "boolean") return raw;
+                const text = String(raw).toLowerCase();
+                if (text === "true" || text === "1") return true;
+                if (text === "false" || text === "0") return false;
+                return fallback === true || fallback === "true";
+            }
+            case "dropdown": {
+                const value = String(raw);
+                const options = def.options || {};
+                for (const optionValue of Object.values(options)) {
+                    if (String(optionValue) === value) return value;
+                }
+                const fallbackText = String(fallback);
+                for (const optionValue of Object.values(options)) {
+                    if (String(optionValue) === fallbackText)
+                        return fallbackText;
+                }
+                const values = Object.values(options);
+                return values.length > 0 ? String(values[0]) : fallbackText;
+            }
+            case "slider": {
+                const n = typeof raw === "number" ? raw : parseFloat(raw);
+                const fallbackNumber = Number(fallback);
+                let value = Number.isFinite(n)
+                    ? n
+                    : Number.isFinite(fallbackNumber)
+                      ? fallbackNumber
+                      : 0;
+                if (Number.isFinite(def.min)) value = Math.max(def.min, value);
+                if (Number.isFinite(def.max)) value = Math.min(def.max, value);
+                return value;
+            }
+            case "number": {
+                const n = typeof raw === "number" ? raw : parseFloat(raw);
+                if (Number.isFinite(n)) return n;
+                const fallbackNumber = Number(fallback);
+                return Number.isFinite(fallbackNumber) ? fallbackNumber : 0;
+            }
+            case "color":
+                return normalizeHex(raw) ?? normalizeHex(fallback) ?? "#ffffff";
+            case "shortcut": {
+                const text = String(raw ?? "").trim();
+                return text.length > 0
+                    ? text
+                    : String(fallback || DEFAULT_SHORTCUT_UNBOUND);
+            }
+            default:
+                return raw === undefined || raw === null
+                    ? String(fallback)
+                    : String(raw);
+        }
+    }
+
+    function registerSettings(entries) {
+        const list = Array.isArray(entries) ? entries : [entries];
+        const added = [];
+        for (const entry of list) {
+            if (
+                !entry ||
+                typeof entry.key !== "string" ||
+                entry.key.length === 0
+            ) {
+                console.error(
+                    "[HMD] registerSettings: each setting needs a key.",
+                    entry,
+                );
+                continue;
+            }
+            if (schemaByKey.has(entry.key)) {
+                console.error(
+                    `[HMD] registerSettings: duplicate key "${entry.key}".`,
+                );
+                continue;
+            }
+            const type = entry.type || "checkbox";
+            const def = Object.assign(
+                {
+                    type,
+                    buimType: entry.buimType || type,
+                    buimGroup: entry.buimGroup || "General",
+                    label: entry.label || entry.key,
+                    affectsProfile: false,
+                },
+                entry,
+            );
+            if (def.type === "shortcut" && def.default === undefined) {
+                def.default = DEFAULT_SHORTCUT_UNBOUND;
+            }
+            SETTINGS_SCHEMA.push(def);
+            schemaByKey.set(def.key, def);
+            added.push(def);
+        }
+        if (added.length > 0 && HMD.configStore)
+            HMD.configStore.addSettings(added);
+        return added;
+    }
+
+    class ConfigStore {
+        constructor(section) {
+            if (!section)
+                throw new Error("HMD.ConfigStore requires a BUIM section.");
+            this.section = section;
+            this.cfg = {};
+            this._listeners = new Map();
+            this._groups = new Map();
+            this._unsubs = [];
+            this._attached = false;
+            this._buildUi();
+            this._load();
+            HMD.configStore = this;
+        }
+
+        _ensureGroup(id) {
+            if (this._groups.has(id)) return this._groups.get(id);
+            let meta = null;
+            for (const group of GROUPS) {
+                if (group.id === id) {
+                    meta = group;
+                    break;
+                }
+            }
+            if (!meta) meta = { id, label: id, open: false };
+            const handle = this.section.addCollapsible(meta.label, {
+                open: meta.open,
+            });
+            this._groups.set(id, handle);
+            return handle;
+        }
+
+        _mount(def) {
+            const group = this._ensureGroup(def.buimGroup);
+            const defaultValue = fallbackValue(def);
+            switch (def.buimType) {
+                case "checkbox":
+                    group.addItem(def.label, def.key, "checkbox", defaultValue);
+                    break;
+                case "text":
+                case "number":
+                    group.addItem(
+                        def.label,
+                        def.key,
+                        def.buimType,
+                        defaultValue,
+                    );
+                    break;
+                case "dropdown":
+                    group.addDropdown(
+                        def.label,
+                        def.key,
+                        def.options || {},
+                        defaultValue,
+                    );
+                    break;
+                case "slider":
+                    group.addSlider(def.label, def.key, {
+                        min: Number.isFinite(def.min) ? def.min : 0,
+                        max: Number.isFinite(def.max) ? def.max : 100,
+                        step: Number.isFinite(def.step) ? def.step : 1,
+                        defaultValue: defaultValue,
+                        unit: def.unit || "",
+                        format: def.format,
+                    });
+                    break;
+                case "color":
+                    group.addColor(def.label, def.key, defaultValue);
+                    break;
+                case "shortcut":
+                    group.addShortcut(def.label, def.key, defaultValue);
+                    break;
+                default:
+                    console.error(
+                        `[HMD] Unknown setting type "${def.type}" for "${def.key}".`,
+                    );
+                    return false;
+            }
+            return true;
+        }
+
+        _buildUi() {
+            for (const def of SETTINGS_SCHEMA) this._mount(def);
+        }
+
+        _readStored(def) {
+            const stored = this.section.get(def.key);
+            return normalizeValue(
+                def,
+                stored === null ? fallbackValue(def) : stored,
+            );
+        }
+
+        _load() {
+            for (const def of SETTINGS_SCHEMA)
+                this.cfg[def.key] = this._readStored(def);
+            this.syncToBuim();
+        }
+
+        _subscribe(def) {
+            const unsubscribe = this.section.on(`${def.key}:change`, (raw) => {
+                this._handleControlChange(def.key, raw);
+            });
+            this._unsubs.push(unsubscribe);
+        }
+
+        addSettings(defs) {
+            for (const def of defs) {
+                this._mount(def);
+                this.cfg[def.key] = this._readStored(def);
+                this.section.set(def.key, this.cfg[def.key]);
+                if (this._attached) this._subscribe(def);
+            }
+        }
+
+        syncToBuim() {
+            for (const def of SETTINGS_SCHEMA)
+                this.section.set(def.key, this.cfg[def.key]);
+        }
+
+        attach() {
+            if (this._attached) return;
+            // BUIM controls stay editable while the section is disabled, so
+            // storage can move ahead of cfg. Reload before subscribing again.
+            this._load();
+            this._attached = true;
+            for (const def of SETTINGS_SCHEMA) this._subscribe(def);
+            this._unsubs.push(
+                this.section.on("reset", () => this._handleReset()),
+            );
+        }
+
+        detach() {
+            if (!this._attached) return;
+            this._attached = false;
+            for (const unsubscribe of this._unsubs) {
+                if (typeof unsubscribe === "function") unsubscribe();
+            }
+            this._unsubs = [];
+        }
+
+        _handleControlChange(key, raw) {
+            const def = schemaByKey.get(key);
+            if (!def) return;
+            if (key === "profile") {
+                this.applyProfile(raw);
+                return;
+            }
+            const next = normalizeValue(def, raw);
+            if (this.cfg[key] === next) return;
+            this.cfg[key] = next;
+            this.section.set(key, next);
+            this._emit(key, next);
+        }
+
+        _handleReset() {
+            for (const def of SETTINGS_SCHEMA) {
+                this.cfg[def.key] = normalizeValue(def, fallbackValue(def));
+            }
+            this.syncToBuim();
+        }
+
+        applyProfile(profileId) {
+            const profileDef = schemaByKey.get("profile");
+            const id = profileDef
+                ? normalizeValue(profileDef, profileId)
+                : String(profileId);
+            const preset =
+                typeof HMD.getProfile === "function"
+                    ? HMD.getProfile(id)
+                    : null;
+            const changed = [];
+            if (this.cfg.profile !== id) {
+                this.cfg.profile = id;
+                changed.push(["profile", id]);
+            }
+            if (preset && preset.defaults) {
+                for (const key of Object.keys(preset.defaults)) {
+                    const def = schemaByKey.get(key);
+                    if (!def) continue;
+                    const next = normalizeValue(def, preset.defaults[key]);
+                    if (this.cfg[key] !== next) {
+                        this.cfg[key] = next;
+                        changed.push([key, next]);
+                    }
+                }
+            }
+            this.syncToBuim();
+            for (const [key, value] of changed) this._emit(key, value);
+            return this.cfg.profile;
+        }
+
+        set(key, value) {
+            if (key === "profile") return this.applyProfile(value);
+            const def = schemaByKey.get(key);
+            if (!def) return undefined;
+            const next = normalizeValue(def, value);
+            if (this.cfg[key] === next) return next;
+            this.cfg[key] = next;
+            this.section.set(key, next);
+            this._emit(key, next);
+            return next;
+        }
+
+        on(key, fn) {
+            if (typeof fn !== "function") return () => {};
+            let listeners = this._listeners.get(key);
+            if (!listeners) {
+                listeners = new Set();
+                this._listeners.set(key, listeners);
+            }
+            listeners.add(fn);
+            return () => {
+                listeners.delete(fn);
+                if (listeners.size === 0) this._listeners.delete(key);
+            };
+        }
+
+        _emit(key, value) {
+            const listeners = this._listeners.get(key);
+            if (!listeners) return;
+            for (const fn of listeners) {
+                try {
+                    fn(value);
+                } catch (err) {
+                    console.error(
+                        `[HMD] Config listener for "${key}" failed:`,
+                        err,
+                    );
+                }
+            }
+        }
+    }
+
+    HMD.SETTINGS_PREFIX = PREFIX;
+    HMD.SETTINGS_GROUPS = GROUPS;
+    HMD.SETTINGS_SCHEMA = SETTINGS_SCHEMA;
+    HMD.ConfigStore = ConfigStore;
+    HMD.createConfigStore = (section) => new ConfigStore(section);
+    HMD.registerSettings = registerSettings;
+    HMD.normalizeSetting = normalizeValue;
+})();
