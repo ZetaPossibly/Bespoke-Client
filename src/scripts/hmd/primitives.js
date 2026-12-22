@@ -116,7 +116,6 @@
     const OPT_PANEL_PLAIN = { border: false };
     const OPT_TICK_LEFT = { size: 9, weight: "normal", align: "right", color: "primary" };
     const OPT_TICK_RIGHT = { size: 9, weight: "normal", align: "left", color: "primary" };
-    const OPT_TICK_CENTER = { size: 9, weight: "normal", align: "center", color: "primary" };
     const OPT_TICK_HDG = { size: 9, weight: "normal", align: "center", color: "primary" };
     const OPT_TICK_HDG_SMALL = { size: 8, weight: "normal", align: "center", color: "primary" };
     const OPT_DIGIT_DEFAULT = { digits: 3, size: 14, align: "center", color: "primary" };
@@ -457,44 +456,6 @@
             ctx.restore();
         }
 
-        cornerBox(ctx, x, y, w, h, cornerLen, opt) {
-            if (
-                !Number.isFinite(x) ||
-                !Number.isFinite(y) ||
-                !Number.isFinite(w) ||
-                !Number.isFinite(h) ||
-                w <= 0 ||
-                h <= 0
-            ) {
-                return;
-            }
-            const o = opt || OPT_LINE_DEFAULT;
-            const width = finiteOr(o.width, 1.4);
-            const colorKey = this._colorKey(o, "primary");
-            const halo = o.halo !== false;
-            const alpha = finiteOr(o.alpha, 1);
-            const c = Math.max(2, Math.min(finiteOr(cornerLen, 8), w / 2, h / 2));
-            ctx.save();
-            ctx.lineCap = "butt";
-            ctx.lineJoin = "miter";
-            if (alpha !== 1) ctx.globalAlpha = ctx.globalAlpha * alpha;
-            ctx.beginPath();
-            ctx.moveTo(x, y + c);
-            ctx.lineTo(x, y);
-            ctx.lineTo(x + c, y);
-            ctx.moveTo(x + w - c, y);
-            ctx.lineTo(x + w, y);
-            ctx.lineTo(x + w, y + c);
-            ctx.moveTo(x + w, y + h - c);
-            ctx.lineTo(x + w, y + h);
-            ctx.lineTo(x + w - c, y + h);
-            ctx.moveTo(x + c, y + h);
-            ctx.lineTo(x, y + h);
-            ctx.lineTo(x, y + h - c);
-            this._strokePath(ctx, colorKey, width, halo, 1);
-            ctx.restore();
-        }
-
         panel(ctx, x, y, w, h, opt) {
             if (
                 !Number.isFinite(x) ||
@@ -570,8 +531,6 @@
             const advance = size * 0.62;
             const totalW = advance * digits;
             const xLeft = align === "center" ? x - totalW / 2 : align === "right" ? x - totalW : x;
-            const cellH = size * 1.14;
-            const st = this.style;
             let startPlace = digits - 1;
             if (blankLeading) {
                 startPlace = 0;
@@ -593,21 +552,8 @@
             for (let p = startPlace; p >= 0; p--) {
                 const mod = POW10[p];
                 const digit = Math.floor(abs / mod) % 10;
-                let frac = (abs % mod) - (mod - 1);
-                frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
                 const centerX = xLeft + (digits - p - 0.5) * advance;
-                const cellX = centerX - advance * 0.5;
-                ctx.save();
-                ctx.beginPath();
-                ctx.rect(cellX, y - cellH * 0.5, advance, cellH);
-                ctx.clip();
-                const curY = y - frac * cellH;
-                this._textRaw(ctx, DIGITS[digit], centerX, curY, size, colorKey, halo);
-                if (frac > 0.001) {
-                    const next = (digit + 1) % 10;
-                    this._textRaw(ctx, DIGITS[next], centerX, curY + cellH, size, colorKey, halo);
-                }
-                ctx.restore();
+                this._textRaw(ctx, DIGITS[digit], centerX, y, size, colorKey, halo);
             }
             ctx.restore();
         }
@@ -760,7 +706,7 @@
             const boxX = cx - boxW / 2;
             const boxY = readoutY - boxH / 2;
             const labelOpt = compact ? OPT_TICK_HDG_SMALL : OPT_TICK_HDG;
-            const labelClear = boxW / 2 + (compact ? 7 : 11);
+            const labelClear = boxW / 2 + (compact ? 4 : 6);
 
             ctx.save();
             ctx.beginPath();
@@ -867,17 +813,6 @@
         if (!o) {
             o = { color: color, width: 1.6, halo: true };
             BUG_OPTS[color] = o;
-        }
-        return o;
-    }
-
-    const LINE_OPTS = Object.create(null);
-    function lineOpt(color, width) {
-        const key = color + ":" + width;
-        let o = LINE_OPTS[key];
-        if (!o) {
-            o = { color: color, width: width, halo: true };
-            LINE_OPTS[key] = o;
         }
         return o;
     }

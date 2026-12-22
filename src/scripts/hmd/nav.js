@@ -424,9 +424,9 @@
         draw.haloText(
             ctx,
             label,
-            x,
+            ap.x + ap.w - margin,
             y + radius + 9,
-            textOpt("secondary", textSize, "center", "normal"),
+            textOpt("secondary", textSize, "right", "normal"),
         );
     }
 
@@ -459,17 +459,39 @@
         if (ap.vnav) altText = "VNAV";
         else if (Number.isFinite(ap.altitudeFt)) altText = "ALT " + Math.round(ap.altitudeFt);
 
-        let text;
-        if (lay.dense) {
-            text = on ? "AP ON " + lat : "AP OFF";
-        } else {
-            text = "AP " + (on ? "ON " + lat : "OFF") + "  " + speedText + "  " + altText;
-        }
         const margin = lay.dense ? 4 : lay.compact ? 6 : 10;
         const x = aperture.x + margin;
         const y = aperture.y + margin + size / 2;
         const color = on ? "primary" : "secondary";
-        draw.haloText(ctx, text, x, y, textOpt(color, size, "left", "normal"));
+        const maxW = lay.cx - lay.headingHalf - x;
+        if (lay.dense || lay.compact) {
+            const shortLat = on && ap.mode === "NOR" ? "ARM" : lat;
+            const text = on ? "AP " + shortLat : "AP OFF";
+            const fitSize = Math.max(
+                7,
+                Math.min(size, Math.floor(maxW / (text.length * 0.62))),
+            );
+            draw.haloText(ctx, text, x, y, textOpt(color, fitSize, "left", "normal"));
+            return;
+        }
+        const title = on ? "AP ON " + lat : "AP OFF";
+        const titleSize = Math.max(
+            8,
+            Math.min(size, Math.floor(maxW / (title.length * 0.62))),
+        );
+        draw.haloText(ctx, title, x, y, textOpt(color, titleSize, "left", "normal"));
+        const detail = speedText + "  " + altText;
+        const detailSize = Math.max(
+            8,
+            Math.min(size, Math.floor(maxW / (detail.length * 0.62))),
+        );
+        draw.haloText(
+            ctx,
+            detail,
+            x,
+            y + Math.max(titleSize, detailSize) + 4,
+            textOpt("secondary", detailSize, "left", "normal"),
+        );
     }
 
     HMD.registerLayer({

@@ -41,7 +41,7 @@
     const TEXT_OPTS = Object.create(null);
     function textOpt(color, size, align, weight) {
         const alignKey = align || "left";
-        const weightKey = weight || "bold";
+        const weightKey = weight || "normal";
         const byWeight = childMap(childMap(childMap(TEXT_OPTS, color), size), alignKey);
         let o = byWeight[weightKey];
         if (!o) {
@@ -55,7 +55,7 @@
     function panelOpt(color) {
         let o = PANEL_OPTS[color];
         if (!o) {
-            o = { border: true, color: color, width: 1.3, halo: true };
+            o = { border: true, color: color, width: 1.25, halo: true };
             PANEL_OPTS[color] = o;
         }
         return o;
@@ -127,23 +127,20 @@
         lay.apBottom = ap.y + ap.h;
         lay.compact = compact;
         lay.dense = dense;
-        lay.hud = hud;
         lay.tapeOffset = hud ? Math.min(ap.w * 0.33, 430) : Math.min(ap.w * 0.35, 400);
         lay.tapeXLeft = ap.cx - lay.tapeOffset;
         lay.tapeXRight = ap.cx + lay.tapeOffset;
-        lay.spdHalf = dense ? 26 : compact ? 40 : 58;
-        lay.altHalf = dense ? 28 : compact ? 44 : 62;
-        lay.tapeHalf = lay.altHalf;
-        lay.headingHalf = hud ? ap.w * 0.24 : Math.min(ap.w * 0.24, 170);
-        lay.headingY = ap.y + (dense ? 5 : compact ? 8 : 10);
+        lay.spdHalf = dense ? 34 : compact ? 40 : 58;
+        lay.altHalf = dense ? 42 : compact ? 44 : 62;
+        lay.headingHalf = hud ? Math.min(ap.w * 0.26, 340) : Math.min(ap.w * 0.30, 220);
+        lay.headingY = ap.y + (dense ? 7 : compact ? 8 : 10);
         lay.headingReadoutOffset = dense ? 9 : compact ? 12 : 14;
-        lay.headingReadoutW = dense ? 44 : compact ? 50 : 56;
+        lay.headingReadoutW = dense ? 40 : compact ? 48 : 56;
         lay.headingReadoutH = dense ? 16 : compact ? 20 : 22;
         lay.boxHalfH = dense ? 8 : compact ? 11 : 13;
         const headingBottom = lay.headingY + lay.headingReadoutOffset + lay.headingReadoutH / 2;
         lay.bankR = dense ? 18 : Math.max(28, Math.min(ap.w, ap.h) * 0.16);
         lay.bankCy = headingBottom + (dense ? 4 : compact ? 7 : 9) + lay.bankR;
-        lay.warnY = ap.cy - Math.min(ap.h * 0.18, 115);
         lay.infoLineH = dense ? 9 : compact ? 11 : 14;
         lay.infoFont = dense ? 8 : compact ? 9 : 11;
         lay.leftBoxLeft = lay.tapeXLeft + (compact ? 4 : 5);
@@ -152,13 +149,6 @@
         const showSpeed = !cfg || cfg.showSpeed !== false;
         lay.aeroY = lay.infoY0 + (showSpeed ? 2 * lay.infoLineH : 0);
         lay.aeroBaseX = lay.leftBoxLeft;
-        lay.engineX = lay.leftBoxLeft;
-        lay.engineY = lay.aeroY + 3 * lay.infoLineH;
-        lay.rightInfoY0 = lay.infoY0;
-        lay.aglY = lay.infoY0 + lay.infoLineH;
-        lay.aglBoxLeft = lay.rightBoxRight - 68;
-        lay.aglBoxW = 68;
-        lay.aglBoxH = lay.infoLineH;
         return lay;
     }
 
@@ -230,9 +220,14 @@
 
         // Short downward end hooks at the broken horizon gap.
         for (let side = -1; side <= 1; side += 2) {
-            frame.projectAzEl(heading + side * gapDeg, 0, hzOut);
+            const edgeAz = heading + side * gapDeg;
+            frame.projectAzEl(edgeAz, 0, hzOut);
+            if (!hzOut.inFront || !Number.isFinite(hzOut.x) || !Number.isFinite(hzOut.y)) continue;
+            const hookX = hzOut.x;
+            const hookY = hzOut.y;
+            frame.projectAzEl(edgeAz, -0.7, hzOut);
             if (hzOut.inFront && Number.isFinite(hzOut.x) && Number.isFinite(hzOut.y)) {
-                draw.line(ctx, hzOut.x, hzOut.y, hzOut.x, hzOut.y + 5, OPT_LADDER);
+                draw.line(ctx, hookX, hookY, hzOut.x, hzOut.y, OPT_LADDER);
             }
         }
 
@@ -525,12 +520,12 @@
         hdgSpec.y = lay.headingY;
         hdgSpec.halfWidth = lay.headingHalf;
         hdgSpec.value = value;
-        hdgSpec.pxPerDeg = (lay.headingHalf * 2) / 60;
+        hdgSpec.pxPerDeg = (lay.headingHalf * 2) / (lay.dense ? 40 : 60);
         hdgSpec.minorStep = 5;
         hdgSpec.majorStep = 10;
-        hdgSpec.labelStep = lay.dense ? 20 : 10;
+        hdgSpec.labelStep = 10;
         hdgSpec.digits = 3;
-        hdgSpec.digitSize = lay.dense ? 9 : lay.compact ? 11 : 13;
+        hdgSpec.digitSize = lay.dense ? 10 : lay.compact ? 11 : 13;
         hdgSpec.readoutY = lay.headingY + lay.headingReadoutOffset;
         hdgSpec.readoutW = lay.headingReadoutW;
         hdgSpec.readoutH = lay.headingReadoutH;
@@ -594,7 +589,7 @@
         spdSpec.pxPerUnit = 4;
         spdSpec.minorStep = 5;
         spdSpec.majorStep = 10;
-        spdSpec.labelStep = lay.dense ? 20 : 10;
+        spdSpec.labelStep = 10;
         spdSpec.tickSide = -1;
         spdSpec.minValue = 0;
         spdSpec.compact = lay.compact;
@@ -787,22 +782,39 @@
         if (!warnings) return;
         let count = 0;
         for (let i = 0; i < WARNINGS.length; i++) {
+            if (warnings[WARNINGS[i].flag]) count++;
+        }
+        if (count === 0) return;
+        const size =
+            count > 1
+                ? lay.dense ? 8 : lay.compact ? 9 : 11
+                : lay.dense ? 9 : lay.compact ? 11 : 13;
+        const gap = lay.dense ? 3 : 4;
+        const zoneTop = lay.bankCy - lay.bankR * 0.5;
+        const zoneBottom = lay.cy - (lay.dense ? 11 : 14);
+        const zoneH = zoneBottom - zoneTop;
+        let boxH = size + (count > 1 ? 7 : 10);
+        if (count > 1 && zoneH > 0) {
+            const fitH = (zoneH - (count - 1) * gap) / count;
+            if (fitH < boxH) boxH = Math.max(10, fitH);
+        }
+        const step = boxH + gap;
+        const total = count * boxH + (count - 1) * gap;
+        let y = zoneH > total ? zoneTop + (zoneH - total) / 2 : zoneTop;
+        for (let i = 0; i < WARNINGS.length; i++) {
             const def = WARNINGS[i];
             if (!warnings[def.flag]) continue;
-            const size = lay.dense ? 9 : lay.compact ? 11 : 13;
-            const w = Math.max(72, Math.ceil(def.text.length * size * 0.62 + 20));
-            const h = size + 10;
+            const w = Math.max(64, Math.ceil(def.text.length * size * 0.62 + 16));
             const x = lay.cx - w / 2;
-            const y = lay.warnY + count * (h + 5);
-            draw.panel(ctx, x, y, w, h, panelOpt(def.color));
+            draw.panel(ctx, x, y, w, boxH, panelOpt(def.color));
             draw.haloText(
                 ctx,
                 def.text,
                 lay.cx,
-                y + h / 2,
+                y + boxH / 2,
                 textOpt(def.color, size, "center", "bold"),
             );
-            count++;
+            y += step;
         }
     }
 
