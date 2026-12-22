@@ -71,20 +71,13 @@
         return o;
     }
 
-    const OPT_HORIZON = { color: "primary", width: 1.6, halo: true };
-    const OPT_LADDER = { color: "primary", width: 1.2, halo: true };
-    const OPT_GHOST = { color: "muted", width: 1.3, halo: true };
+    const OPT_HORIZON = { color: "primary", width: 1.25, halo: true };
+    const OPT_LADDER = { color: "primary", width: 1.05, halo: true };
+    const OPT_GHOST = { color: "muted", width: 1.1, halo: true };
 
-    const PITCH_LABELS = { 5: Object.create(null), 10: Object.create(null) };
-    for (let deg = -90; deg <= 90; deg += 5) {
-        PITCH_LABELS[5][deg] = deg === 0 ? "0" : (deg > 0 ? "+" : "") + deg;
-    }
-    for (let deg = -90; deg <= 90; deg += 10) {
-        PITCH_LABELS[10][deg] = deg === 0 ? "0" : (deg > 0 ? "+" : "") + deg;
-    }
+    const PITCH_LABELS = Object.create(null);
+    for (let deg = -30; deg <= 30; deg += 5) PITCH_LABELS[deg] = String(deg);
     const BANK_TICKS = [-60, -45, -30, -20, -10, 10, 20, 30, 45, 60];
-    const BANK_LABELS = Object.create(null);
-    for (const angle of BANK_TICKS) BANK_LABELS[angle] = String(Math.abs(angle));
 
     const VSPEED_DEFS = [
         { key: "VS0", color: "danger" },
@@ -102,20 +95,6 @@
         { flag: "checkGear", text: "CHECK GEAR", color: "warning" },
     ];
 
-    const TEXT_HDG = "HDG";
-    const TEXT_IAS = "IAS";
-    const TEXT_MSL = "MSL";
-    const TEXT_QNH = "QNH";
-    const TEXT_VS = "VS";
-    const TEXT_GHOST = "GHOST HORIZON";
-    const TEXT_ZEN = "ZEN";
-    const TEXT_NAD = "NAD";
-    const TEXT_GEAR_DN = "GEAR DN";
-    const TEXT_GEAR_TRANS = "GEAR TRANS";
-    const TEXT_GEAR_UP = "GEAR UP";
-    const TEXT_PARK_BRK = "PARK BRK";
-    const TEXT_CAT = "CAT";
-    const TEXT_HOOK = "HOOK";
     const TEXT_TRQ_NA = "TRQ N/A";
 
     const NAV_BUGS =
@@ -137,81 +116,49 @@
         layoutFrame = frame;
         layoutFrameId = frame.frameId;
         const lay = SHARED_LAYOUT;
+        const dense = ap.w < 250;
+        const compact = ap.w < 520 || ap.h < 380;
+        const hud = frame.mode === "hud";
         lay.cx = ap.cx;
         lay.cy = ap.cy;
         lay.apLeft = ap.x;
         lay.apRight = ap.x + ap.w;
         lay.apTop = ap.y;
         lay.apBottom = ap.y + ap.h;
-        lay.compact = ap.w < 520 || ap.h < 380;
-        lay.dense = false;
-        lay.tapeOffset = Math.min(ap.w * 0.33, 400);
+        lay.compact = compact;
+        lay.dense = dense;
+        lay.hud = hud;
+        lay.tapeOffset = hud ? Math.min(ap.w * 0.33, 430) : Math.min(ap.w * 0.35, 400);
         lay.tapeXLeft = ap.cx - lay.tapeOffset;
         lay.tapeXRight = ap.cx + lay.tapeOffset;
-        lay.tapeHalf = Math.min(175, ap.h * 0.23);
-        lay.headingY = ap.cy - Math.min(ap.h * 0.28, 235);
-        lay.headingHalf = Math.min(210, ap.w * 0.27);
-        lay.bankR = Math.max(36, Math.min(ap.w, ap.h) * 0.2);
-        lay.warnY = ap.cy - Math.min(ap.h * 0.16, 115);
-        const tapeBottom = ap.cy + lay.tapeHalf;
-        if (lay.compact) {
-            lay.dense = ap.w < 250;
-            const dense = lay.dense;
-            const rowGap = 2;
-            const tagH = (dense ? 8 : 9) + 10;
-            const aglH = dense ? 18 : 20;
-            const engineH = dense ? 8 : 9;
-            const showAglRow =
-                (cfg && shouldShowAglBox(cfg, snap)) ||
-                !!(cfg && (cfg.showAoA || cfg.showG || cfg.showTurnRate));
-            const showEngineRow =
-                !!(cfg && cfg.showEngine && snap && snap.engines && (snap.engines.available || cfg.showTorqueNote));
-            const showConfigRow = !!(cfg && cfg.showConfig);
-            let stackH = 0;
-            if (showConfigRow) stackH += tagH;
-            if (showAglRow) stackH += (stackH > 0 ? rowGap : 0) + aglH;
-            if (showEngineRow) stackH += (stackH > 0 ? rowGap : 0) + engineH;
-            const limit = ap.y + ap.h - 3;
-            let cursor = tapeBottom + 14;
-            if (cursor + stackH > limit) cursor = Math.max(tapeBottom + 1, limit - stackH);
-            if (showConfigRow) {
-                lay.configY = cursor + tagH / 2;
-                cursor += tagH + rowGap;
-            } else {
-                lay.configY = limit - tagH / 2;
-            }
-            if (showAglRow) {
-                lay.aglY = cursor + aglH / 2;
-                lay.aeroY = lay.aglY;
-                cursor += aglH + rowGap;
-            } else {
-                lay.aglY = limit - aglH / 2;
-                lay.aeroY = lay.aglY;
-            }
-            if (showEngineRow) {
-                lay.engineY = cursor + engineH / 2;
-            } else {
-                lay.engineY = limit - engineH / 2;
-            }
-            lay.aeroBaseX = ap.x + 8;
-            lay.engineX = ap.x + 8;
-            lay.configRight = ap.x + ap.w - 8;
-            lay.aglBoxW = dense ? 64 : 74;
-            lay.aglBoxH = aglH;
-            lay.aglBoxLeft = ap.x + 8;
-        } else {
-            const rowY = ap.cy + Math.min(ap.h * 0.34, 300);
-            lay.configY = rowY;
-            lay.aeroY = rowY + 20;
-            lay.engineY = rowY + 38;
-            lay.aglY = Math.min(ap.cy + lay.tapeHalf + 26, rowY - 27);
-            lay.aeroBaseX = ap.cx - Math.min(ap.w * 0.3, 380);
-            lay.engineX = lay.aeroBaseX;
-            lay.configRight = ap.cx + Math.min(ap.w * 0.3, 380);
-            lay.aglBoxW = 86;
-            lay.aglBoxH = 22;
-            lay.aglBoxLeft = lay.tapeXRight - 86 - 6;
-        }
+        lay.spdHalf = dense ? 26 : compact ? 40 : 58;
+        lay.altHalf = dense ? 28 : compact ? 44 : 62;
+        lay.tapeHalf = lay.altHalf;
+        lay.headingHalf = hud ? ap.w * 0.24 : Math.min(ap.w * 0.24, 170);
+        lay.headingY = ap.y + (dense ? 5 : compact ? 8 : 10);
+        lay.headingReadoutOffset = dense ? 9 : compact ? 12 : 14;
+        lay.headingReadoutW = dense ? 44 : compact ? 50 : 56;
+        lay.headingReadoutH = dense ? 16 : compact ? 20 : 22;
+        lay.boxHalfH = dense ? 8 : compact ? 11 : 13;
+        const headingBottom = lay.headingY + lay.headingReadoutOffset + lay.headingReadoutH / 2;
+        lay.bankR = dense ? 18 : Math.max(28, Math.min(ap.w, ap.h) * 0.16);
+        lay.bankCy = headingBottom + (dense ? 4 : compact ? 7 : 9) + lay.bankR;
+        lay.warnY = ap.cy - Math.min(ap.h * 0.18, 115);
+        lay.infoLineH = dense ? 9 : compact ? 11 : 14;
+        lay.infoFont = dense ? 8 : compact ? 9 : 11;
+        lay.leftBoxLeft = lay.tapeXLeft + (compact ? 4 : 5);
+        lay.rightBoxRight = lay.tapeXRight - (compact ? 4 : 5);
+        lay.infoY0 = ap.cy + lay.boxHalfH + (dense ? 4 : compact ? 6 : 10) + lay.infoLineH / 2;
+        const showSpeed = !cfg || cfg.showSpeed !== false;
+        lay.aeroY = lay.infoY0 + (showSpeed ? 2 * lay.infoLineH : 0);
+        lay.aeroBaseX = lay.leftBoxLeft;
+        lay.engineX = lay.leftBoxLeft;
+        lay.engineY = lay.aeroY + 3 * lay.infoLineH;
+        lay.rightInfoY0 = lay.infoY0;
+        lay.aglY = lay.infoY0 + lay.infoLineH;
+        lay.aglBoxLeft = lay.rightBoxRight - 68;
+        lay.aglBoxW = 68;
+        lay.aglBoxH = lay.infoLineH;
         return lay;
     }
 
@@ -243,10 +190,18 @@
         const lay = getLayout(frame, cfg, snap);
         const ap = frame.aperture;
         const canvasSpan = Math.max(frame.canvasW, frame.canvasH) * 4;
+        const heading = finiteOr(snap.attitude.heading360, 0);
+        const gapDeg = lay.dense ? 3.6 : lay.compact ? 3.0 : 2.4;
         let horizonVisible = false;
 
+        const startAz = heading + gapDeg;
+        const endAz = heading + 360 - gapDeg;
+        const steps = Math.max(12, Math.ceil((endAz - startAz) / 5));
         let prevValid = false;
-        for (let az = 0; az <= 360; az += 5) {
+        let prevX = 0;
+        let prevY = 0;
+        for (let i = 0; i <= steps; i++) {
+            const az = startAz + ((endAz - startAz) * i) / steps;
             frame.projectAzEl(az, 0, hzOut);
             const valid =
                 hzOut.inFront &&
@@ -255,99 +210,114 @@
                 Math.abs(hzOut.x) < 1e6 &&
                 Math.abs(hzOut.y) < 1e6;
             if (valid && prevValid) {
-                const dx = hzOut.x - hzPrev.x;
-                const dy = hzOut.y - hzPrev.y;
+                const dx = hzOut.x - prevX;
+                const dy = hzOut.y - prevY;
                 if (Math.hypot(dx, dy) < canvasSpan) {
-                    draw.line(ctx, hzPrev.x, hzPrev.y, hzOut.x, hzOut.y, OPT_HORIZON);
-                    if (!horizonVisible && horizonIsVisible(hzPrev.x, hzPrev.y, hzOut.x, hzOut.y, frame)) {
+                    draw.line(ctx, prevX, prevY, hzOut.x, hzOut.y, OPT_HORIZON);
+                    if (!horizonVisible && horizonIsVisible(prevX, prevY, hzOut.x, hzOut.y, frame)) {
                         horizonVisible = true;
                     }
                 }
             }
             if (valid) {
-                hzPrev.x = hzOut.x;
-                hzPrev.y = hzOut.y;
+                prevX = hzOut.x;
+                prevY = hzOut.y;
                 prevValid = true;
             } else {
                 prevValid = false;
             }
         }
 
+        // Short downward end hooks at the broken horizon gap.
+        for (let side = -1; side <= 1; side += 2) {
+            frame.projectAzEl(heading + side * gapDeg, 0, hzOut);
+            if (hzOut.inFront && Number.isFinite(hzOut.x) && Number.isFinite(hzOut.y)) {
+                draw.line(ctx, hzOut.x, hzOut.y, hzOut.x, hzOut.y + 5, OPT_LADDER);
+            }
+        }
+
         const ladderStep = Math.round(finiteOr(cfg.ladderStep, 5)) === 10 ? 10 : 5;
-        const labels5 = PITCH_LABELS[ladderStep];
-        const heading = finiteOr(snap.attitude.heading360, 0);
-        const labelOpt = textOpt("primary", lay.compact ? 9 : 10, "left");
-        for (let pitch = -90; pitch <= 90; pitch += ladderStep) {
+        const labelSize = lay.dense ? 8 : lay.compact ? 9 : 10;
+        const labelOptL = textOpt("primary", labelSize, "right", "normal");
+        const labelOptR = textOpt("primary", labelSize, "left", "normal");
+        const halfDeg = lay.dense ? 4.5 : lay.compact ? 6 : 8.5;
+        const centerGap = lay.dense ? 2.2 : lay.compact ? 2.6 : 3.0;
+        const rungSteps = 3;
+        for (let pitch = -30; pitch <= 30; pitch += ladderStep) {
             if (pitch === 0) continue;
             const dashed = pitch < 0;
-            let rungPrevValid = false;
-            let leftX = 0;
-            let leftY = 0;
-            let leftValid = false;
-            let rightX = 0;
-            let rightY = 0;
-            let rightValid = false;
-            for (let dAz = -20; dAz <= 20; dAz += 5) {
-                frame.projectAzEl(heading + dAz, pitch, hzOut);
-                const valid =
-                    hzOut.inFront &&
-                    Number.isFinite(hzOut.x) &&
-                    Number.isFinite(hzOut.y) &&
-                    Math.abs(hzOut.x) < 1e6 &&
-                    Math.abs(hzOut.y) < 1e6;
-                if (valid && rungPrevValid) {
-                    if (dashed) {
-                        draw.dashedLine(
-                            ctx,
-                            hzPrev.x,
-                            hzPrev.y,
-                            hzOut.x,
-                            hzOut.y,
-                            6,
-                            5,
-                            OPT_LADDER,
-                        );
+            let leftOuterX = NaN;
+            let leftOuterY = NaN;
+            let rightOuterX = NaN;
+            let rightOuterY = NaN;
+            for (let side = -1; side <= 1; side += 2) {
+                let rungPrevValid = false;
+                let rungPrevX = 0;
+                let rungPrevY = 0;
+                for (let k = 0; k <= rungSteps; k++) {
+                    const dAz = side * (centerGap + ((halfDeg - centerGap) * k) / rungSteps);
+                    frame.projectAzEl(heading + dAz, pitch, hzOut);
+                    const valid =
+                        hzOut.inFront &&
+                        Number.isFinite(hzOut.x) &&
+                        Number.isFinite(hzOut.y) &&
+                        Math.abs(hzOut.x) < 1e6 &&
+                        Math.abs(hzOut.y) < 1e6;
+                    if (valid && rungPrevValid) {
+                        if (dashed) {
+                            draw.dashedLine(
+                                ctx,
+                                rungPrevX,
+                                rungPrevY,
+                                hzOut.x,
+                                hzOut.y,
+                                4,
+                                4,
+                                OPT_LADDER,
+                            );
+                        } else {
+                            draw.line(ctx, rungPrevX, rungPrevY, hzOut.x, hzOut.y, OPT_LADDER);
+                        }
+                    }
+                    if (valid) {
+                        rungPrevX = hzOut.x;
+                        rungPrevY = hzOut.y;
+                        rungPrevValid = true;
+                        if (k === rungSteps) {
+                            if (side < 0) {
+                                leftOuterX = hzOut.x;
+                                leftOuterY = hzOut.y;
+                            } else {
+                                rightOuterX = hzOut.x;
+                                rightOuterY = hzOut.y;
+                            }
+                        }
                     } else {
-                        draw.line(ctx, hzPrev.x, hzPrev.y, hzOut.x, hzOut.y, OPT_LADDER);
+                        rungPrevValid = false;
                     }
-                }
-                if (valid) {
-                    hzPrev.x = hzOut.x;
-                    hzPrev.y = hzOut.y;
-                    rungPrevValid = true;
-                    if (!leftValid) {
-                        leftX = hzOut.x;
-                        leftY = hzOut.y;
-                        leftValid = true;
-                    }
-                    rightX = hzOut.x;
-                    rightY = hzOut.y;
-                    rightValid = true;
-                } else {
-                    rungPrevValid = false;
                 }
             }
-            const label = labels5[pitch];
-            if (label) {
-                if (leftValid && leftX > 0 && leftX < frame.canvasW) {
-                    draw.haloText(ctx, label, leftX - 5, leftY, textOpt("primary", lay.compact ? 9 : 10, "right"));
-                } else if (rightValid && rightX > 0 && rightX < frame.canvasW) {
-                    draw.haloText(ctx, label, rightX + 5, rightY, labelOpt);
+            if (Math.abs(pitch) <= 20) {
+                const label = PITCH_LABELS[pitch];
+                if (label) {
+                    if (Number.isFinite(leftOuterX) && Number.isFinite(leftOuterY)) {
+                        draw.haloText(ctx, label, leftOuterX - 5, leftOuterY, labelOptL);
+                    }
+                    if (Number.isFinite(rightOuterX) && Number.isFinite(rightOuterY)) {
+                        draw.haloText(ctx, label, rightOuterX + 5, rightOuterY, labelOptR);
+                    }
                 }
             }
         }
 
         frame.projectAzEl(0, 90, hzOut);
         if (hzOut.inFront && Number.isFinite(hzOut.x) && Number.isFinite(hzOut.y)) {
-            draw.circle(ctx, hzOut.x, hzOut.y, 5, lineOpt("secondary", 1.3, true));
-            draw.circle(ctx, hzOut.x, hzOut.y, 1.5, fillOpt("secondary"));
-            draw.haloText(ctx, TEXT_ZEN, hzOut.x + 8, hzOut.y, labelOpt);
+            draw.circle(ctx, hzOut.x, hzOut.y, 4, lineOpt("secondary", 1.0, true));
         }
         frame.projectAzEl(0, -90, hzOut);
         if (hzOut.inFront && Number.isFinite(hzOut.x) && Number.isFinite(hzOut.y)) {
-            draw.circle(ctx, hzOut.x, hzOut.y, 5, lineOpt("secondary", 1.3, true));
-            draw.line(ctx, hzOut.x - 4, hzOut.y - 4, hzOut.x + 4, hzOut.y + 4, lineOpt("secondary", 1.2, true));
-            draw.haloText(ctx, TEXT_NAD, hzOut.x + 8, hzOut.y, labelOpt);
+            draw.circle(ctx, hzOut.x, hzOut.y, 4, lineOpt("secondary", 1.0, true));
+            draw.line(ctx, hzOut.x - 3, hzOut.y - 3, hzOut.x + 3, hzOut.y + 3, lineOpt("secondary", 1.0, true));
         }
 
         if (!horizonVisible && cfg.ghostHorizon) {
@@ -358,7 +328,6 @@
             ctx.translate(ap.cx, yLine);
             ctx.rotate(frame.cameraRollRad);
             draw.dashedLine(ctx, -halfW, 0, halfW, 0, 7, 6, OPT_GHOST);
-            draw.haloText(ctx, TEXT_GHOST, 0, -8, textOpt("muted", lay.compact ? 9 : 10, "center"));
             ctx.restore();
         }
     }
@@ -371,17 +340,17 @@
     function renderBank(ctx, snap, tracks, frame, draw, cfg) {
         const lay = getLayout(frame, cfg, snap);
         const cx = lay.cx;
-        const cy = lay.cy;
+        const cy = lay.bankCy;
         const R = lay.bankR;
         const topAngle = -Math.PI / 2;
         const span = 60 * DEG2RAD;
-        draw.arc(ctx, cx, cy, R, topAngle - span, topAngle + span, lineOpt("primary", 1.3, true));
+        draw.arc(ctx, cx, cy, R, topAngle - span, topAngle + span, lineOpt("primary", 1.05, true));
 
         for (let i = 0; i < BANK_TICKS.length; i++) {
             const angle = BANK_TICKS[i];
             const rad = topAngle + angle * DEG2RAD;
             const major = Math.abs(angle) === 30 || Math.abs(angle) === 60 || Math.abs(angle) === 45;
-            const len = major ? 9 : 6;
+            const len = lay.dense ? (major ? 3 : 2) : lay.compact ? (major ? 5 : 3.5) : major ? 7 : 5;
             const cos = Math.cos(rad);
             const sin = Math.sin(rad);
             draw.line(
@@ -390,37 +359,37 @@
                 cy + sin * R,
                 cx + cos * (R + len),
                 cy + sin * (R + len),
-                lineOpt("primary", major ? 1.4 : 1.1, true),
+                lineOpt("primary", major ? 1.15 : 0.95, true),
             );
-            const labelX = cx + cos * (R + len + 9);
-            const labelY = cy + sin * (R + len + 9);
-            draw.haloText(ctx, BANK_LABELS[angle], labelX, labelY, textOpt("primary", lay.compact ? 8 : 9, "center"));
         }
 
         const bank = clamp(finiteOr(snap.attitude.rollDeg, 0), -90, 90);
         const ptrAngle = topAngle + bank * DEG2RAD;
         const pc = Math.cos(ptrAngle);
         const ps = Math.sin(ptrAngle);
+        const ptrOut = lay.dense ? 2.5 : lay.compact ? 4 : 5;
+        const ptrSize = lay.dense ? 3 : lay.compact ? 4 : 4.8;
         draw.chevron(
             ctx,
-            cx + pc * (R + 8),
-            cy + ps * (R + 8),
-            5.5,
+            cx + pc * (R + ptrOut),
+            cy + ps * (R + ptrOut),
+            ptrSize,
             ptrAngle + Math.PI,
-            lineOpt("primary", 1.7, true),
+            lineOpt("primary", 1.45, true),
         );
 
-        const slipY = cy - R + (lay.compact ? 24 : 30);
-        const slipHalf = lay.compact ? 30 : 42;
-        draw.line(ctx, cx - slipHalf, slipY, cx + slipHalf, slipY, lineOpt("secondary", 1.2, true));
-        draw.line(ctx, cx - slipHalf, slipY - 4, cx - slipHalf, slipY + 4, lineOpt("secondary", 1.2, true));
-        draw.line(ctx, cx + slipHalf, slipY - 4, cx + slipHalf, slipY + 4, lineOpt("secondary", 1.2, true));
-        draw.line(ctx, cx, slipY - 5, cx, slipY + 5, lineOpt("secondary", 1.1, true));
+        const slipY = cy - R + (lay.dense ? 10 : lay.compact ? 14 : 18);
+        const slipHalf = lay.dense ? 14 : lay.compact ? 20 : 28;
+        const slipTick = lay.dense ? 2.5 : lay.compact ? 3 : 3.5;
+        draw.line(ctx, cx - slipHalf, slipY, cx + slipHalf, slipY, lineOpt("secondary", 0.95, true));
+        draw.line(ctx, cx - slipHalf, slipY - slipTick, cx - slipHalf, slipY + slipTick, lineOpt("secondary", 0.95, true));
+        draw.line(ctx, cx + slipHalf, slipY - slipTick, cx + slipHalf, slipY + slipTick, lineOpt("secondary", 0.95, true));
+        draw.line(ctx, cx, slipY - (lay.dense ? 3 : 4), cx, slipY + (lay.dense ? 3 : 4), lineOpt("secondary", 0.95, true));
         const slip = finiteOr(snap.air.slipball, 0);
-        const slipOffset = clamp(slip / 3, -1, 1) * (slipHalf - 4);
+        const slipOffset = clamp(slip / 3, -1, 1) * (slipHalf - 3);
         bankMarker.x = cx + slipOffset;
         bankMarker.y = slipY;
-        draw.circle(ctx, bankMarker.x, bankMarker.y, 3.4, fillOpt("primary"));
+        draw.circle(ctx, bankMarker.x, bankMarker.y, lay.dense ? 2 : lay.compact ? 2.4 : 2.8, fillOpt("primary"));
     }
 
     // ------------------------------------------------------------------
@@ -446,11 +415,13 @@
             anchorVisible = true;
             const x = frame.noseX;
             const y = frame.noseY;
-            const s = lay.compact ? 0.85 : 1;
-            draw.line(ctx, x - 19 * s, y, x - 7 * s, y, lineOpt("primary", 1.5, true));
-            draw.line(ctx, x + 7 * s, y, x + 19 * s, y, lineOpt("primary", 1.5, true));
-            draw.line(ctx, x - 6 * s, y - 5 * s, x, y + 5 * s, lineOpt("primary", 1.5, true));
-            draw.line(ctx, x, y + 5 * s, x + 6 * s, y - 5 * s, lineOpt("primary", 1.5, true));
+            const s = lay.dense ? 0.65 : lay.compact ? 0.8 : 1;
+            const outer = 12 * s;
+            const inner = 4 * s;
+            draw.line(ctx, x - outer, y, x - inner, y, lineOpt("primary", 1.25, true));
+            draw.line(ctx, x + inner, y, x + outer, y, lineOpt("primary", 1.25, true));
+            draw.line(ctx, x, y - outer, x, y - inner, lineOpt("primary", 1.25, true));
+            draw.line(ctx, x, y + inner, x, y + outer, lineOpt("primary", 1.25, true));
         }
 
         const ktas = finiteOr(air.ktas, 0);
@@ -458,18 +429,21 @@
         let fpvX = NaN;
         let fpvY = NaN;
         if (cfg.showFpv && air.fpvValid && ktas >= 15) {
-            frame.projectDirection(air.fpvWorldDir, fpvPoint);
+            frame.projectEnuDirection(air.fpvWorldDir, fpvPoint);
             if (fpvPoint.inFront && Number.isFinite(fpvPoint.x) && Number.isFinite(fpvPoint.y)) {
                 fpvVisible = true;
                 fpvX = fpvPoint.x;
                 fpvY = fpvPoint.y;
                 const fade = clamp((ktas - 15) / 7 + 0.35, 0.35, 1);
+                const r = lay.dense ? 4.5 : lay.compact ? 5.5 : 6.5;
+                const wingIn = r + 2;
+                const wingOut = r + (lay.dense ? 8 : lay.compact ? 11 : 13);
                 ctx.save();
                 ctx.globalAlpha = fade;
-                draw.circle(ctx, fpvX, fpvY, 7, lineOpt("primary", 1.5, true));
-                draw.line(ctx, fpvX - 22, fpvY, fpvX - 8, fpvY, lineOpt("primary", 1.5, true));
-                draw.line(ctx, fpvX + 8, fpvY, fpvX + 22, fpvY, lineOpt("primary", 1.5, true));
-                draw.line(ctx, fpvX, fpvY - 12, fpvX, fpvY - 8, lineOpt("primary", 1.4, true));
+                draw.circle(ctx, fpvX, fpvY, r, lineOpt("primary", 1.3, true));
+                draw.line(ctx, fpvX - wingOut, fpvY, fpvX - wingIn, fpvY, lineOpt("primary", 1.3, true));
+                draw.line(ctx, fpvX + wingIn, fpvY, fpvX + wingOut, fpvY, lineOpt("primary", 1.3, true));
+                draw.line(ctx, fpvX, fpvY - r - 6, fpvX, fpvY - r - 2, lineOpt("primary", 1.25, true));
                 ctx.restore();
                 if (!anchorVisible) {
                     anchorX = fpvX;
@@ -488,9 +462,9 @@
                     ctx,
                     caretX,
                     caretY,
-                    6,
+                    lay.compact ? 5 : 6,
                     up ? -Math.PI / 2 : Math.PI / 2,
-                    up ? lineOpt("primary", 1.6, true) : lineOpt("warning", 1.6, true),
+                    up ? lineOpt("primary", 1.4, true) : lineOpt("warning", 1.4, true),
                 );
             }
         }
@@ -508,15 +482,15 @@
             const ay = anchorVisible ? anchorY : lay.cy;
             const tipX = ax + dx;
             const tipY = ay + dy;
-            draw.line(ctx, ax, ay, tipX, tipY, lineOpt("info", 1.4, true));
+            draw.line(ctx, ax, ay, tipX, tipY, lineOpt("secondary", 1.2, true));
             const angle = Math.atan2(dy, dx);
             draw.chevron(
                 ctx,
                 tipX - Math.cos(angle) * 4,
                 tipY - Math.sin(angle) * 4,
-                6,
+                5,
                 angle,
-                lineOpt("info", 1.4, true),
+                lineOpt("secondary", 1.2, true),
             );
         }
     }
@@ -534,10 +508,10 @@
         majorStep: 10,
         labelStep: 10,
         digits: 3,
-        digitSize: 14,
+        digitSize: 13,
         readoutY: 0,
-        readoutW: 66,
-        readoutH: 26,
+        readoutW: 56,
+        readoutH: 22,
         compact: false,
         groundTrack: NaN,
         color: "primary",
@@ -554,43 +528,28 @@
         hdgSpec.pxPerDeg = (lay.headingHalf * 2) / 60;
         hdgSpec.minorStep = 5;
         hdgSpec.majorStep = 10;
-        hdgSpec.labelStep = 10;
+        hdgSpec.labelStep = lay.dense ? 20 : 10;
         hdgSpec.digits = 3;
-        hdgSpec.digitSize = lay.compact ? 11 : 14;
-        hdgSpec.readoutY = lay.headingY - 22;
-        hdgSpec.readoutW = lay.compact ? 56 : 66;
-        hdgSpec.readoutH = lay.compact ? 22 : 26;
+        hdgSpec.digitSize = lay.dense ? 9 : lay.compact ? 11 : 13;
+        hdgSpec.readoutY = lay.headingY + lay.headingReadoutOffset;
+        hdgSpec.readoutW = lay.headingReadoutW;
+        hdgSpec.readoutH = lay.headingReadoutH;
         hdgSpec.compact = lay.compact;
         hdgSpec.groundTrack = finiteOr(snap.air.groundTrack, NaN);
         hdgSpec.color = "primary";
         draw.horizontalTape(ctx, hdgSpec);
-        draw.haloText(
-            ctx,
-            TEXT_HDG,
-            lay.cx - hdgSpec.readoutW / 2 - 6,
-            hdgSpec.readoutY,
-            textOpt("primary", lay.compact ? 9 : 10, "right"),
-        );
         if (Number.isFinite(NAV_BUGS.headingBugDeg)) {
             const bugDelta = wrap180(NAV_BUGS.headingBugDeg - value);
             const bugX = lay.cx + bugDelta * hdgSpec.pxPerDeg;
-            const bugTight = Math.max(4, Math.min(lay.headingHalf - 6, lay.headingHalf * 0.55));
+            const bugTight = Math.max(4, Math.min(lay.headingHalf - 4, lay.headingHalf));
             if (bugX >= lay.cx - bugTight && bugX <= lay.cx + bugTight) {
-                draw.line(
-                    ctx,
-                    bugX,
-                    lay.headingY - 4,
-                    bugX,
-                    lay.headingY + 4,
-                    lineOpt("warning", 1.8, true),
-                );
                 draw.chevron(
                     ctx,
                     bugX,
-                    lay.headingY - 10,
-                    4.5,
+                    lay.headingY - 4,
+                    lay.dense ? 3 : lay.compact ? 3.6 : 4,
                     Math.PI / 2,
-                    lineOpt("warning", 1.5, true),
+                    lineOpt("primary", 1.4, true),
                 );
             }
         }
@@ -607,20 +566,20 @@
         pxPerUnit: 4,
         minorStep: 5,
         majorStep: 10,
-        labelStep: 20,
+        labelStep: 10,
         tickSide: -1,
         minValue: 0,
         compact: false,
         color: "primary",
         tickColor: "primary",
         digits: 3,
-        digitSize: 14,
-        boxWidth: 66,
-        boxHeight: 28,
+        digitSize: 13,
+        boxWidth: 62,
+        boxHeight: 26,
         blankLeading: true,
-        showBugSlot: true,
+        showBugSlot: false,
         bugValue: NaN,
-        bugColor: "warning",
+        bugColor: "primary",
     };
 
     function renderAirspeed(ctx, snap, tracks, frame, draw, cfg) {
@@ -630,33 +589,27 @@
         const kias = clamp(finiteOr(air.kias, 0), 0, 2000);
         spdSpec.spineX = lay.tapeXLeft;
         spdSpec.centerY = lay.cy;
-        spdSpec.halfHeight = lay.tapeHalf;
+        spdSpec.halfHeight = lay.spdHalf;
         spdSpec.value = kias;
         spdSpec.pxPerUnit = 4;
         spdSpec.minorStep = 5;
         spdSpec.majorStep = 10;
-        spdSpec.labelStep = 20;
+        spdSpec.labelStep = lay.dense ? 20 : 10;
         spdSpec.tickSide = -1;
         spdSpec.minValue = 0;
         spdSpec.compact = lay.compact;
         spdSpec.digits = 3;
-        spdSpec.digitSize = lay.compact ? 12 : 14;
-        spdSpec.boxWidth = lay.compact ? 58 : 66;
-        spdSpec.boxHeight = lay.compact ? 24 : 28;
+        spdSpec.digitSize = lay.dense ? 10 : lay.compact ? 11 : 13;
+        spdSpec.boxWidth = lay.dense ? 44 : lay.compact ? 52 : 62;
+        spdSpec.boxHeight = lay.dense ? 16 : lay.compact ? 22 : 26;
         spdSpec.blankLeading = true;
-        spdSpec.showBugSlot = true;
+        spdSpec.showBugSlot = false;
         spdSpec.bugValue =
             NAV_BUGS.active && Number.isFinite(NAV_BUGS.speedBugKt)
                 ? NAV_BUGS.speedBugKt
                 : NaN;
+        spdSpec.bugColor = "primary";
         draw.verticalTape(ctx, spdSpec);
-        draw.haloText(
-            ctx,
-            TEXT_IAS,
-            lay.tapeXLeft,
-            lay.cy - lay.tapeHalf - 9,
-            textOpt("primary", lay.compact ? 9 : 10, "center"),
-        );
 
         const decl =
             typeof HMD.resolveEffectiveDeclutter === "function"
@@ -664,26 +617,27 @@
                 : cfg.declutter || "FULL";
         if (cfg.showVspeeds && snap.caps && snap.caps.hasVSpeeds && decl !== "MINIMAL") {
             const vspeeds = air.vspeeds;
+            const markLen = lay.compact ? 10 : 14;
             for (let i = 0; i < VSPEED_DEFS.length; i++) {
                 const def = VSPEED_DEFS[i];
                 const v = finiteOr(vspeeds[def.key], NaN);
                 if (!Number.isFinite(v) || v <= 0) continue;
                 const y = lay.cy - (v - kias) * 4;
-                if (y < lay.cy - lay.tapeHalf || y > lay.cy + lay.tapeHalf) continue;
+                if (y < lay.cy - lay.spdHalf || y > lay.cy + lay.spdHalf) continue;
                 draw.line(
                     ctx,
                     lay.tapeXLeft,
                     y,
-                    lay.tapeXLeft - (lay.compact ? 14 : 18),
+                    lay.tapeXLeft - markLen,
                     y,
-                    lineOpt(def.color, 2, true),
+                    lineOpt(def.color, 1.75, true),
                 );
                 draw.haloText(
                     ctx,
                     VSPEED_LABELS[def.key],
-                    lay.tapeXLeft - (lay.compact ? 17 : 21),
+                    lay.tapeXLeft - markLen - 3,
                     y,
-                    textOpt(def.color, lay.compact ? 8 : 9, "right"),
+                    textOpt(def.color, lay.compact ? 8 : 9, "right", "normal"),
                 );
             }
         }
@@ -691,25 +645,16 @@
         const mach = finiteOr(air.mach, 0);
         const ktas = finiteOr(air.ktas, 0);
         const gs = finiteOr(air.groundSpeedKnt, 0);
-        let footer =
-            "M " +
-            mach.toFixed(3) +
-            "  TAS " +
-            Math.round(ktas) +
-            "  GS " +
-            Math.round(gs);
+        let line1 = "M " + mach.toFixed(2);
         if (cfg.showDrift) {
             const heading = finiteOr(snap.attitude.heading360, 0);
             const track = finiteOr(air.groundTrack, heading);
-            footer += "  DRIFT " + Math.round(wrap180(track - heading)) + "°";
+            line1 += "  DRIFT " + Math.round(wrap180(track - heading)) + "°";
         }
-        draw.haloText(
-            ctx,
-            footer,
-            lay.tapeXLeft + (lay.compact ? 16 : 22),
-            lay.cy + lay.tapeHalf + 15,
-            textOpt("secondary", lay.compact ? 8 : 10, "center"),
-        );
+        const line2 = "GS " + Math.round(gs) + "  TAS " + Math.round(ktas);
+        const infoOpt = textOpt("primary", lay.infoFont, "left", "normal");
+        draw.haloText(ctx, line1, lay.leftBoxLeft, lay.infoY0, infoOpt);
+        draw.haloText(ctx, line2, lay.leftBoxLeft, lay.infoY0 + lay.infoLineH, infoOpt);
     }
 
     // ------------------------------------------------------------------
@@ -720,7 +665,7 @@
         centerY: 0,
         halfHeight: 0,
         value: 0,
-        pxPerUnit: 0.3,
+        pxPerUnit: 0.12,
         minorStep: 100,
         majorStep: 500,
         labelStep: 500,
@@ -731,13 +676,13 @@
         color: "primary",
         tickColor: "primary",
         digits: 5,
-        digitSize: 14,
-        boxWidth: 78,
-        boxHeight: 28,
+        digitSize: 13,
+        boxWidth: 62,
+        boxHeight: 26,
         blankLeading: true,
-        showBugSlot: true,
+        showBugSlot: false,
         bugValue: NaN,
-        bugColor: "warning",
+        bugColor: "primary",
     };
 
     function renderAltitude(ctx, snap, tracks, frame, draw, cfg) {
@@ -748,128 +693,76 @@
         const value = finiteOr(useQnh ? alt.qnhFt : alt.mslFt, 0);
         altSpec.spineX = lay.tapeXRight;
         altSpec.centerY = lay.cy;
-        altSpec.halfHeight = lay.tapeHalf;
+        altSpec.halfHeight = lay.altHalf;
         altSpec.value = value;
-        altSpec.pxPerUnit = 0.3;
+        altSpec.pxPerUnit = 0.12;
         altSpec.minorStep = 100;
         altSpec.majorStep = 500;
         altSpec.labelStep = 500;
         altSpec.tickSide = 1;
         altSpec.compact = lay.compact;
         altSpec.digits = 5;
-        altSpec.digitSize = lay.compact ? 11 : 14;
-        altSpec.boxWidth = lay.compact ? 68 : 78;
-        altSpec.boxHeight = lay.compact ? 24 : 28;
+        altSpec.digitSize = lay.dense ? 10 : lay.compact ? 11 : 13;
+        altSpec.boxWidth = lay.dense ? 46 : lay.compact ? 52 : 62;
+        altSpec.boxHeight = lay.dense ? 16 : lay.compact ? 22 : 26;
         altSpec.blankLeading = true;
-        altSpec.showBugSlot = true;
+        altSpec.showBugSlot = false;
         altSpec.bugValue =
             NAV_BUGS.active && Number.isFinite(NAV_BUGS.altitudeBugFt)
                 ? NAV_BUGS.altitudeBugFt
                 : NaN;
+        altSpec.bugColor = "primary";
         draw.verticalTape(ctx, altSpec);
-        draw.haloText(
-            ctx,
-            useQnh ? TEXT_QNH : TEXT_MSL,
-            lay.tapeXRight,
-            lay.cy - lay.tapeHalf - 9,
-            textOpt("primary", lay.compact ? 9 : 10, "center"),
-        );
 
         const vs = finiteOr(alt.verticalSpeedFpm, 0);
-        const vsiX = Math.min(
-            lay.tapeXRight + (lay.compact ? 42 : 54),
-            frame.aperture.x + frame.aperture.w - 10,
-        );
-        const vsiHalf = lay.compact ? 24 : 34;
-        draw.line(ctx, vsiX, lay.cy - vsiHalf, vsiX, lay.cy + vsiHalf, lineOpt("secondary", 1.1, true));
-        draw.line(ctx, vsiX - 4, lay.cy - vsiHalf, vsiX + 4, lay.cy - vsiHalf, lineOpt("secondary", 1.1, true));
-        draw.line(ctx, vsiX - 4, lay.cy + vsiHalf, vsiX + 4, lay.cy + vsiHalf, lineOpt("secondary", 1.1, true));
-        draw.line(ctx, vsiX - 3, lay.cy, vsiX + 3, lay.cy, lineOpt("secondary", 1.1, true));
-        const vsiOffset = -clamp(vs / 2000, -1, 1) * vsiHalf;
         const vsiColor = Math.abs(vs) > 2000 ? "warning" : "primary";
-        draw.chevron(ctx, vsiX, lay.cy + vsiOffset, 5, Math.PI, lineOpt(vsiColor, 1.6, true));
-        draw.haloText(
-            ctx,
-            vs >= 0 ? "+" + Math.round(vs) : String(Math.round(vs)),
-            vsiX,
-            lay.cy + vsiHalf + 11,
-            textOpt(vsiColor, lay.compact ? 8 : 9, "center"),
-        );
-        draw.haloText(
-            ctx,
-            TEXT_VS,
-            vsiX,
-            lay.cy - vsiHalf - 9,
-            textOpt("secondary", lay.compact ? 8 : 9, "center"),
-        );
+        const vsiText = "VS " + (vs >= 0 ? "+" : "") + Math.round(vs);
+        const rightOpt = textOpt(vsiColor, lay.infoFont, "right", "normal");
+        draw.haloText(ctx, vsiText, lay.rightBoxRight, lay.infoY0, rightOpt);
 
         if (shouldShowAglBox(cfg, snap)) {
             const agl = finiteOr(alt.haglFt, 0);
-            const boxW = lay.aglBoxW;
-            const boxH = lay.aglBoxH;
-            const boxX = lay.aglBoxLeft;
-            const boxY = lay.aglY - boxH / 2;
             const low = agl < 500 || finiteOr(alt.groundClosureFpm, 0) < -1000;
-            const boxColor = low ? "warning" : "primary";
-            draw.panel(ctx, boxX, boxY, boxW, boxH, panelOpt(boxColor));
-            draw.cornerBox(ctx, boxX, boxY, boxW, boxH, 5, lineOpt(boxColor, 1.2, true));
+            const aglColor = low ? "warning" : "primary";
             draw.haloText(
                 ctx,
-                "AGL " + Math.round(agl) + " FT",
-                boxX + boxW / 2,
-                boxY + boxH / 2,
-                textOpt(boxColor, lay.dense ? 8 : lay.compact ? 9 : 10, "center"),
+                "R " + Math.round(agl),
+                lay.rightBoxRight,
+                lay.infoY0 + lay.infoLineH,
+                textOpt(aglColor, lay.infoFont, "right", "normal"),
             );
         }
     }
 
     // ------------------------------------------------------------------
-    // core.aeroAndConfig
+    // core.aeroAndEngine
     // ------------------------------------------------------------------
-    function drawTagRight(ctx, draw, text, xRight, yCenter, color, size, minLeft) {
-        const w = Math.ceil(text.length * size * 0.62 + (size <= 8 ? 12 : 14));
-        const h = size + 10;
-        const x = xRight - w;
-        if (x < minLeft) return 0;
-        const y = yCenter - h / 2;
-        draw.panel(ctx, x, y, w, h, panelOpt(color));
-        draw.cornerBox(ctx, x, y, w, h, 4, lineOpt(color, 1.1, true));
-        draw.haloText(ctx, text, x + w / 2, yCenter, textOpt(color, size, "center"));
-        return w;
-    }
-
-    function renderAeroConfig(ctx, snap, tracks, frame, draw, cfg) {
+    function renderAeroEngine(ctx, snap, tracks, frame, draw, cfg) {
         const lay = getLayout(frame, cfg, snap);
         const air = snap.air;
-        const size = lay.dense ? 8 : lay.compact ? 9 : 12;
-        const gap = lay.dense ? 6 : lay.compact ? 8 : 14;
-        const y = lay.aeroY;
-        let cursorX = lay.aeroBaseX;
-        if (lay.compact && shouldShowAglBox(cfg, snap)) {
-            cursorX = lay.aglBoxLeft + lay.aglBoxW + 8;
-        } else if (lay.compact) {
-            cursorX = lay.apLeft + 8;
-        }
+        const size = lay.infoFont;
+        const step = lay.infoLineH;
+        const x = lay.aeroBaseX;
+        const maxY = lay.apBottom - Math.max(4, size * 0.6);
+        const optPrimary = textOpt("primary", size, "left", "normal");
+        const optSecondary = textOpt("secondary", size, "left", "normal");
+        let y = lay.aeroY;
 
-        if (cfg.showAoA) {
-            const t = "AOA " + finiteOr(air.aoa, 0).toFixed(1) + "°";
-            draw.haloText(ctx, t, cursorX, y, textOpt("primary", size, "left"));
-            cursorX += t.length * size * 0.62 + gap;
+        if (cfg.showAoA && y <= maxY) {
+            draw.haloText(ctx, "AOA " + finiteOr(air.aoa, 0).toFixed(1) + "°", x, y, optPrimary);
+            y += step;
         }
-        if (cfg.showG) {
-            const t = "G " + finiteOr(air.loadFactor, 0).toFixed(1);
-            draw.haloText(ctx, t, cursorX, y, textOpt("primary", size, "left"));
-            cursorX += t.length * size * 0.62 + gap;
+        if (cfg.showG && y <= maxY) {
+            draw.haloText(ctx, "G " + finiteOr(air.loadFactor, 0).toFixed(1), x, y, optPrimary);
+            y += step;
         }
-        if (cfg.showTurnRate) {
-            const t = "TRN " + finiteOr(air.turnRateDegSec, 0).toFixed(1) + "°/s";
-            draw.haloText(ctx, t, cursorX, y, textOpt("secondary", size, "left"));
-            cursorX += t.length * size * 0.62 + gap;
+        if (cfg.showTurnRate && y <= maxY) {
+            draw.haloText(ctx, "TRN " + finiteOr(air.turnRateDegSec, 0).toFixed(1) + "°/s", x, y, optSecondary);
+            y += step;
         }
 
         const engines = snap.engines;
-        if (cfg.showEngine && engines && (engines.available || cfg.showTorqueNote)) {
-            const ey = lay.engineY;
+        if (cfg.showEngine && engines && (engines.available || cfg.showTorqueNote) && y <= maxY) {
             let text = "";
             if (engines.available) {
                 text = "RPM " + Math.round(finiteOr(engines.rpm, 0));
@@ -880,67 +773,7 @@
                 else text = TEXT_TRQ_NA;
             }
             if (text.length > 0) {
-                draw.haloText(
-                    ctx,
-                    text,
-                    lay.engineX,
-                    ey,
-                    textOpt("secondary", lay.dense ? 8 : lay.compact ? 9 : 11, "left"),
-                );
-            }
-        }
-
-        if (cfg.showConfig) {
-            const tagSize = lay.dense ? 8 : lay.compact ? 9 : 10;
-            const tagGap = lay.dense ? 3 : lay.compact ? 4 : 6;
-            const tagY = lay.configY;
-            const minLeft = lay.apLeft + 6;
-            let right = lay.configRight;
-            const config = snap.config;
-            const caps = snap.caps;
-
-            if (caps.hasGear) {
-                const pos = finiteOr(config.gearPos, 0);
-                let text = TEXT_GEAR_UP;
-                let color = "secondary";
-                if (pos <= 0.25) {
-                    text = TEXT_GEAR_DN;
-                    color = "primary";
-                } else if (pos < 0.75) {
-                    text = TEXT_GEAR_TRANS;
-                    color = "warning";
-                }
-                const w = drawTagRight(ctx, draw, text, right, tagY, color, tagSize, minLeft);
-                if (w > 0) right -= w + tagGap;
-            }
-            if (caps.hasFlaps) {
-                const step = Math.round(finiteOr(config.flapsTarget, 0));
-                const w = drawTagRight(ctx, draw, "FLAPS " + step, right, tagY, "secondary", tagSize, minLeft);
-                if (w > 0) right -= w + tagGap;
-            }
-            if (caps.hasAirbrakes) {
-                if (config.airbrakesArmed) {
-                    const w = drawTagRight(ctx, draw, "SPD BRK ARMED", right, tagY, "warning", tagSize, minLeft);
-                    if (w > 0) right -= w + tagGap;
-                } else {
-                    const pct = Math.round(clamp(finiteOr(config.airbrakesPos, 0), 0, 1) * 100);
-                    const w = drawTagRight(ctx, draw, "SPD BRK " + pct + "%", right, tagY, "secondary", tagSize, minLeft);
-                    if (w > 0) right -= w + tagGap;
-                }
-            }
-            if (config.parkingBrake) {
-                const w = drawTagRight(ctx, draw, TEXT_PARK_BRK, right, tagY, "warning", tagSize, minLeft);
-                if (w > 0) right -= w + tagGap;
-            }
-            if (caps.hasHookOrCatapult) {
-                if (config.onCatapult) {
-                    const cw = drawTagRight(ctx, draw, TEXT_CAT, right, tagY, "warning", tagSize, minLeft);
-                    if (cw > 0) right -= cw + tagGap;
-                }
-                const tension = finiteOr(config.hookTension, 0);
-                const text = tension > 0.01 ? "HOOK " + Math.round(tension) : TEXT_HOOK;
-                const w = drawTagRight(ctx, draw, text, right, tagY, "info", tagSize, minLeft);
-                if (w > 0) right -= w + tagGap;
+                draw.haloText(ctx, text, x, y, optSecondary);
             }
         }
     }
@@ -956,19 +789,18 @@
         for (let i = 0; i < WARNINGS.length; i++) {
             const def = WARNINGS[i];
             if (!warnings[def.flag]) continue;
-            const size = lay.compact ? 11 : 13;
-            const w = Math.max(86, Math.ceil(def.text.length * size * 0.62 + 26));
-            const h = size + 13;
+            const size = lay.dense ? 9 : lay.compact ? 11 : 13;
+            const w = Math.max(72, Math.ceil(def.text.length * size * 0.62 + 20));
+            const h = size + 10;
             const x = lay.cx - w / 2;
-            const y = lay.warnY + count * (h + 5) - h / 2;
+            const y = lay.warnY + count * (h + 5);
             draw.panel(ctx, x, y, w, h, panelOpt(def.color));
-            draw.cornerBox(ctx, x, y, w, h, 6, lineOpt(def.color, 1.5, true));
             draw.haloText(
                 ctx,
                 def.text,
                 lay.cx,
                 y + h / 2,
-                textOpt(def.color, size, "center"),
+                textOpt(def.color, size, "center", "bold"),
             );
             count++;
         }
@@ -1093,7 +925,6 @@
                 const x = 12;
                 const y = 12 + i * (h + 5);
                 draw.panel(ctx, x, y, w, h, panelOpt("danger"));
-                draw.cornerBox(ctx, x, y, w, h, 5, lineOpt("danger", 1.3, true));
                 draw.haloText(ctx, text, x + 9, y + h / 2, textOpt("danger", size, "left"));
             }
         }
@@ -1109,7 +940,6 @@
         textOpt: textOpt,
         panelOpt: panelOpt,
         fillOpt: fillOpt,
-        drawTagRight: drawTagRight,
         clamp: clamp,
         finiteOr: finiteOr,
         wrap180: wrap180,
@@ -1164,12 +994,12 @@
         render: renderAltitude,
     });
     HMD.registerLayer({
-        id: "core.aeroAndConfig",
+        id: "core.aeroAndEngine",
         group: "core",
         order: 160,
         minDeclutter: "MEDIUM",
         isVisible: () => true,
-        render: renderAeroConfig,
+        render: renderAeroEngine,
     });
     HMD.registerLayer({
         id: "core.warnings",

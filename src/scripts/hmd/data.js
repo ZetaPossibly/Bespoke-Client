@@ -21,6 +21,8 @@
     const DEG2RAD = Math.PI / 180;
     const RAD2DEG = 180 / Math.PI;
     const GLIDE_EXTEND_M = 10000;
+    const NIGHT_SUN_ELEVATION_DEG = -0.833;
+    const CLOCK_REFRESH_MS = 500;
 
     function haversineMeters(lat1, lon1, lat2, lon2) {
         const p1 = lat1 * DEG2RAD;
@@ -263,6 +265,13 @@
                 count: 0,
                 items: airportItems,
             },
+            env: {
+                utcHours: 0,
+                dayOfYear: 1,
+                solarElevationDeg: 0,
+                night: false,
+                lightingValid: false,
+            },
         };
     }
 
@@ -273,6 +282,9 @@
     let lastTimeMs = 0;
     let lastRunwayQueryMs = -Infinity;
     let lastAirportQueryMs = -Infinity;
+    let cachedUtcHours = 0;
+    let cachedDayOfYear = 1;
+    let nextClockReadMs = -Infinity;
 
     function finiteNum(value, fallback) {
         return typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -458,6 +470,90 @@
         rw.lengthM = 0;
         rw.widthM = 0;
         snapshot.airports.count = 0;
+
+        const env = snapshot.env;
+        env.utcHours = 0;
+        env.dayOfYear = 1;
+        env.solarElevationDeg = 0;
+        env.night = false;
+        env.lightingValid = false;
+    }
+
+    function computeSolarElevationDeg(latDeg, lonDeg, utcHours, dayOfYear) {
+        const gamma =
+            (2 * Math.PI / 365) *
+            (dayOfYear - 1 + (utcHours - 12) / 24);
+        const eqTime =
+            229.18 *
+            (0.000075 +
+                0.001868 * Math.cos(gamma) -
+                0.032077 * Math.sin(gamma) -
+                0.014615 * Math.cos(2 * gamma) -
+                0.040849 * Math.sin(2 * gamma));
+        const decl =
+            0.006918 -
+            0.399912 * Math.cos(gamma) +
+            0.070257 * Math.sin(gamma) -
+            0.006758 * Math.cos(2 * gamma) +
+            0.000907 * Math.sin(2 * gamma) -
+            0.002697 * Math.cos(3 * gamma) +
+            0.00148 * Math.sin(3 * gamma);
+        const hourAngle =
+            ((utcHours * 60 + eqTime + 4 * lonDeg) / 4 - 180) * DEG2RAD;
+        const latRad = latDeg * DEG2RAD;
+        let cosZenith =
+            Math.sin(latRad) * Math.sin(decl) +
+            Math.cos(latRad) * Math.cos(decl) * Math.cos(hourAngle);
+        if (cosZenith > 1) cosZenith = 1;
+        else if (cosZenith < -1) cosZenith = -1;
+        return 90 - Math.acos(cosZenith) * RAD2DEG;
+    }
+
+    function refreshClockUtc(geofsRef, nowMs) {
+        if (nowMs < nextClockReadMs) return;
+        const Cesium = window.Cesium;
+        const clock =
+            geofsRef &&
+            geofsRef.api &&
+            geofsRef.api.viewer &&
+            geofsRef.api.viewer.clock;
+        let date = null;
+        if (
+            Cesium &&
+            Cesium.JulianDate &&
+            typeof Cesium.JulianDate.toDate === "function" &&
+            clock &&
+            clock.currentTime
+        ) {
+            date = Cesium.JulianDate.toDate(clock.currentTime);
+        }
+        if (!date) date = new Date();
+        const year = date.getUTCFullYear();
+        const start = Date.UTC(year, 0, 0);
+        const today = Date.UTC(year, date.getUTCMonth(), date.getUTCDate());
+        cachedDayOfYear = Math.floor((today - start) / 86400000);
+        cachedUtcHours =
+            date.getUTCHours() +
+            date.getUTCMinutes() / 60 +
+            date.getUTCSeconds() / 3600 +
+            date.getUTCMilliseconds() / 3600000;
+        nextClockReadMs = nowMs + CLOCK_REFRESH_MS;
+    }
+
+    function updateLightingSnapshot(geofsRef, lat, lon, nowMs) {
+        const env = snapshot.env;
+        refreshClockUtc(geofsRef, nowMs);
+        const elevation = computeSolarElevationDeg(
+            lat,
+            lon,
+            cachedUtcHours,
+            cachedDayOfYear,
+        );
+        env.utcHours = cachedUtcHours;
+        env.dayOfYear = cachedDayOfYear;
+        env.solarElevationDeg = elevation;
+        env.night = elevation <= NIGHT_SUN_ELEVATION_DEG;
+        env.lightingValid = true;
     }
 
     function updateCaps(ac, av) {
@@ -1194,6 +1290,7 @@
         updateAutopilotSnapshot(geofsRef, av);
         updateRunwaySnapshot(geofsRef, lat, lon, now, aircraftChanged);
         updateAirportSnapshot(geofsRef, lat, lon, cfg, now, aircraftChanged);
+        updateLightingSnapshot(geofsRef, lat, lon, now);
 
         return snapshot;
     }
@@ -1204,6 +1301,7 @@
         lastTimeMs = 0;
         lastRunwayQueryMs = -Infinity;
         lastAirportQueryMs = -Infinity;
+        nextClockReadMs = -Infinity;
         snapshot.meta.valid = false;
         snapshot.meta.paused = false;
         snapshot.meta.insideView = false;
@@ -1217,4 +1315,6 @@
     HMD.collectSnapshot = collectSnapshot;
     HMD.getSnapshot = () => snapshot;
     HMD.resetSnapshot = resetSnapshot;
+    HMD.computeSolarElevationDeg = computeSolarElevationDeg;
+    HMD.NIGHT_SUN_ELEVATION_DEG = NIGHT_SUN_ELEVATION_DEG;
 })();

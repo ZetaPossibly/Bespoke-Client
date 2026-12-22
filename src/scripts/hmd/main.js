@@ -189,7 +189,7 @@
         if (!snapshot.meta.valid) return;
         const frame = projection.buildFrameContext(viewer, snapshot, cfg);
         const registry = HMD.layerRegistry;
-        if (draw) draw.update(cfg);
+        if (draw) draw.update(cfg, snapshot);
         if (draw && registry && frame.cameraAllowed && frame.apertureVisible) {
             ctx.save();
             if (frame.mode !== "monitor") draw.clipAperture(ctx, frame.aperture);

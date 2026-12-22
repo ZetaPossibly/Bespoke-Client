@@ -7,6 +7,9 @@
 
     const PREFIX = "hmd";
     const DEFAULT_SHORTCUT_UNBOUND = "Unbound";
+    const CUSTOM_VALUES_KEY = "customProfile";
+    const OPACITY_MIGRATION_KEY = "opacityDefault50";
+    const CUSTOM_EXCLUDED_KEYS = { profile: true, enabled: true };
 
     const GROUPS = [
         { id: "General", label: "General", open: true },
@@ -76,7 +79,7 @@
             buimType: "slider",
             buimGroup: "General",
             label: "Opacity",
-            default: 100,
+            default: 50,
             min: 30,
             max: 100,
             step: 5,
@@ -89,7 +92,7 @@
             buimType: "dropdown",
             buimGroup: "General",
             label: "Day / Night",
-            options: { Day: "day", Night: "night" },
+            options: { Day: "day", Night: "night", Auto: "auto" },
             default: "day",
             affectsProfile: false,
         },
@@ -137,17 +140,29 @@
             affectsProfile: false,
         },
         {
-            key: "eyeSide",
-            type: "dropdown",
-            buimType: "dropdown",
+            key: "offsetX",
+            type: "slider",
+            buimType: "slider",
             buimGroup: "Display",
-            label: "Eye Placement",
-            options: {
-                Binocular: "binocular",
-                "Monocular Left": "left",
-                "Monocular Right": "right",
-            },
-            default: "binocular",
+            label: "Position Offset X",
+            default: 0,
+            min: -400,
+            max: 400,
+            step: 5,
+            unit: " px",
+            affectsProfile: false,
+        },
+        {
+            key: "offsetY",
+            type: "slider",
+            buimType: "slider",
+            buimGroup: "Display",
+            label: "Position Offset Y",
+            default: 0,
+            min: -400,
+            max: 400,
+            step: 5,
+            unit: " px",
             affectsProfile: false,
         },
         {
@@ -368,15 +383,6 @@
             buimType: "checkbox",
             buimGroup: "Core",
             label: "Show Turn Rate",
-            default: true,
-            affectsProfile: true,
-        },
-        {
-            key: "showConfig",
-            type: "checkbox",
-            buimType: "checkbox",
-            buimGroup: "Core",
-            label: "Show Config Strip",
             default: true,
             affectsProfile: true,
         },
@@ -685,6 +691,7 @@
                 throw new Error("HMD.ConfigStore requires a BUIM section.");
             this.section = section;
             this.cfg = {};
+            this._customValues = {};
             this._listeners = new Map();
             this._groups = new Map();
             this._unsubs = [];
@@ -772,9 +779,108 @@
             );
         }
 
+        _isCustomSetting(def) {
+            return (
+                def.type !== "shortcut" &&
+                !CUSTOM_EXCLUDED_KEYS[def.key]
+            );
+        }
+
+        _captureCustom() {
+            const snapshot = {};
+            for (const def of SETTINGS_SCHEMA) {
+                if (this._isCustomSetting(def))
+                    snapshot[def.key] = this.cfg[def.key];
+            }
+            return snapshot;
+        }
+
+        _storeCustom(snapshot) {
+            this._customValues = snapshot;
+            this.section.set(CUSTOM_VALUES_KEY, JSON.stringify(snapshot));
+        }
+
+        _snapshotCustom() {
+            this._storeCustom(this._captureCustom());
+        }
+
+        _effectivePresetValue(def, preset) {
+            if (
+                preset &&
+                preset.defaults &&
+                Object.prototype.hasOwnProperty.call(preset.defaults, def.key)
+            ) {
+                return normalizeValue(def, preset.defaults[def.key]);
+            }
+            return normalizeValue(def, fallbackValue(def));
+        }
+
+        _loadCustomValues() {
+            let stored = null;
+            try {
+                const raw = this.section.get(CUSTOM_VALUES_KEY);
+                const parsed = raw ? JSON.parse(raw) : null;
+                if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+                    stored = parsed;
+            } catch (err) {
+                stored = null;
+            }
+            const custom = {};
+            for (const def of SETTINGS_SCHEMA) {
+                if (!this._isCustomSetting(def)) continue;
+                if (stored && Object.prototype.hasOwnProperty.call(stored, def.key)) {
+                    custom[def.key] = normalizeValue(def, stored[def.key]);
+                } else {
+                    custom[def.key] = this.cfg[def.key];
+                }
+            }
+            this._customValues = custom;
+        }
+
+        _migrateDefaults() {
+            if (this.section.get(OPACITY_MIGRATION_KEY) !== null) return;
+            const storedProfile = this.section.get("profile");
+            const storedOpacity = this.section.get("opacity");
+            if (
+                storedProfile !== "custom" &&
+                storedOpacity !== null &&
+                Number(storedOpacity) === 100
+            ) {
+                this.section.set("opacity", 50);
+            }
+            this.section.set(OPACITY_MIGRATION_KEY, "1");
+        }
+
         _load() {
+            this._migrateDefaults();
             for (const def of SETTINGS_SCHEMA)
                 this.cfg[def.key] = this._readStored(def);
+            this._loadCustomValues();
+            if (this.cfg.profile === "custom") {
+                this._snapshotCustom();
+            } else {
+                const preset =
+                    typeof HMD.getProfile === "function"
+                        ? HMD.getProfile(this.cfg.profile)
+                        : null;
+                let differsFromPreset = false;
+                if (preset) {
+                    for (const def of SETTINGS_SCHEMA) {
+                        if (!this._isCustomSetting(def)) continue;
+                        if (
+                            this.cfg[def.key] !==
+                            this._effectivePresetValue(def, preset)
+                        ) {
+                            differsFromPreset = true;
+                            break;
+                        }
+                    }
+                }
+                if (differsFromPreset) {
+                    this.cfg.profile = "custom";
+                    this._snapshotCustom();
+                }
+            }
             this.syncToBuim();
         }
 
@@ -827,17 +933,34 @@
                 this.applyProfile(raw);
                 return;
             }
+            this._applySettingChange(def, raw);
+        }
+
+        _applySettingChange(def, raw) {
+            const key = def.key;
             const next = normalizeValue(def, raw);
-            if (this.cfg[key] === next) return;
+            if (this.cfg[key] === next) return next;
+            const customSetting = this._isCustomSetting(def);
+            const switchToCustom = customSetting && this.cfg.profile !== "custom";
             this.cfg[key] = next;
             this.section.set(key, next);
+            if (customSetting) {
+                if (switchToCustom) this.cfg.profile = "custom";
+                this._snapshotCustom();
+                if (switchToCustom) {
+                    this.syncToBuim();
+                    this._emit("profile", "custom");
+                }
+            }
             this._emit(key, next);
+            return next;
         }
 
         _handleReset() {
             for (const def of SETTINGS_SCHEMA) {
                 this.cfg[def.key] = normalizeValue(def, fallbackValue(def));
             }
+            this._customValues = this._captureCustom();
             this.syncToBuim();
         }
 
@@ -855,15 +978,27 @@
                 this.cfg.profile = id;
                 changed.push(["profile", id]);
             }
-            if (preset && preset.defaults) {
-                for (const key of Object.keys(preset.defaults)) {
-                    const def = schemaByKey.get(key);
-                    if (!def) continue;
-                    const next = normalizeValue(def, preset.defaults[key]);
-                    if (this.cfg[key] !== next) {
-                        this.cfg[key] = next;
-                        changed.push([key, next]);
-                    }
+            for (const def of SETTINGS_SCHEMA) {
+                if (!this._isCustomSetting(def)) continue;
+                let next;
+                if (id === "custom") {
+                    next = normalizeValue(
+                        def,
+                        Object.prototype.hasOwnProperty.call(
+                            this._customValues,
+                            def.key,
+                        )
+                            ? this._customValues[def.key]
+                            : this.cfg[def.key],
+                    );
+                } else if (preset) {
+                    next = this._effectivePresetValue(def, preset);
+                } else {
+                    continue;
+                }
+                if (this.cfg[def.key] !== next) {
+                    this.cfg[def.key] = next;
+                    changed.push([def.key, next]);
                 }
             }
             this.syncToBuim();
@@ -875,12 +1010,7 @@
             if (key === "profile") return this.applyProfile(value);
             const def = schemaByKey.get(key);
             if (!def) return undefined;
-            const next = normalizeValue(def, value);
-            if (this.cfg[key] === next) return next;
-            this.cfg[key] = next;
-            this.section.set(key, next);
-            this._emit(key, next);
-            return next;
+            return this._applySettingChange(def, value);
         }
 
         on(key, fn) {

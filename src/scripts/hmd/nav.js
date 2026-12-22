@@ -16,7 +16,6 @@
     const wrap180 = L.wrap180;
     const lineOpt = L.lineOpt;
     const textOpt = L.textOpt;
-    const panelOpt = L.panelOpt;
     const fillOpt = L.fillOpt;
     const getLayout = L.getLayout;
 
@@ -64,7 +63,23 @@
         diamondPts[3].y = y;
         draw.polyline(ctx, diamondPts, diamondOpt(color, width));
         if (!hollow) {
-            draw.circle(ctx, x, y, Math.max(1.4, size * 0.28), fillOpt(color));
+            draw.circle(ctx, x, y, Math.max(1.2, size * 0.24), fillOpt(color));
+        }
+    }
+
+    function drawTriangle(draw, ctx, x, y, size, color, width, hollow) {
+        const o = lineOpt(color, width, true);
+        const topX = x;
+        const topY = y - size;
+        const rightX = x + size * 0.86;
+        const rightY = y + size * 0.7;
+        const leftX = x - size * 0.86;
+        const leftY = y + size * 0.7;
+        draw.line(ctx, leftX, leftY, topX, topY, o);
+        draw.line(ctx, topX, topY, rightX, rightY, o);
+        draw.line(ctx, rightX, rightY, leftX, leftY, o);
+        if (!hollow) {
+            draw.circle(ctx, x, y + size * 0.15, Math.max(1.2, size * 0.22), fillOpt(color));
         }
     }
 
@@ -164,16 +179,17 @@
             point.inFront && Number.isFinite(point.x) && Number.isFinite(point.y);
         frame.clampToAperture(onScreen ? point.x : NaN, onScreen ? point.y : NaN, onScreen, 20, clamped);
 
-        const size = lay.dense ? 6 : lay.compact ? 7.5 : 9;
+        const size = lay.dense ? 4 : lay.compact ? 5 : 7;
         const textSize = lay.dense ? 8 : lay.compact ? 9 : 10;
         if (onScreen && !clamped.clamped) {
-            drawDiamond(draw, ctx, clamped.x, clamped.y, size, "info", 1.6, false);
+            drawTriangle(draw, ctx, clamped.x, clamped.y, size, "primary", 1.3, true);
+            const identY = clamped.y + size + textSize * 0.9 + 4;
             draw.haloText(
                 ctx,
                 ident || "WPT",
                 clamped.x,
-                clamped.y - size - 8,
-                textOpt("info", textSize, "center"),
+                identY,
+                textOpt("primary", textSize, "center", "normal"),
             );
             let dist = NaN;
             if (fp.activeValid && Number.isFinite(fp.distanceNm)) dist = fp.distanceNm;
@@ -183,15 +199,22 @@
                     ctx,
                     dist.toFixed(1) + " NM",
                     clamped.x,
-                    clamped.y + size + 11,
-                    textOpt("secondary", textSize, "center"),
+                    identY + textSize + 2,
+                    textOpt("secondary", lay.dense ? 7 : lay.compact ? 8 : 9, "center", "normal"),
                 );
             }
             return;
         }
 
-        drawDiamond(draw, ctx, clamped.x, clamped.y, size * 0.8, "info", 1.5, true);
-        draw.chevron(ctx, clamped.x, clamped.y, 7, clamped.angleRad, lineOpt("info", 1.8, true));
+        drawTriangle(draw, ctx, clamped.x, clamped.y, size * 0.8, "primary", 1.2, true);
+        draw.chevron(
+            ctx,
+            clamped.x,
+            clamped.y,
+            lay.compact ? 5.5 : 6.5,
+            clamped.angleRad,
+            lineOpt("primary", 1.4, true),
+        );
         const bearing = fp.activeValid ? fp.bearingDeg : nav.bearingDeg;
         const heading = finiteOr(snap.attitude.heading360, 0);
         const delta = Number.isFinite(bearing) ? wrap180(bearing - heading) : NaN;
@@ -211,7 +234,7 @@
             ap.y + ap.h - 8,
         );
         const align = cosA > 0.35 ? "right" : cosA < -0.35 ? "left" : "center";
-        draw.haloText(ctx, label, tx, ty, textOpt("info", textSize, align));
+        draw.haloText(ctx, label, tx, ty, textOpt("primary", textSize, align, "normal"));
     }
 
     // ------------------------------------------------------------------
@@ -245,8 +268,13 @@
         let l2;
         if (lay.dense) {
             l2 = "";
-            if (Number.isFinite(dist)) l2 += dist.toFixed(1) + "NM";
-            if (Number.isFinite(bearing)) l2 += (l2 ? " " : "") + pad3(bearing) + "°";
+            if (Number.isFinite(bearing)) l2 += "BRG " + pad3(bearing) + "°";
+            if (Number.isFinite(dist)) l2 += (l2 ? " " : "") + dist.toFixed(1) + "NM";
+            if (!l2) l2 = "SRC " + src;
+        } else if (lay.compact) {
+            l2 = "";
+            if (Number.isFinite(bearing)) l2 += "BRG " + pad3(bearing) + "°";
+            if (Number.isFinite(dist)) l2 += (l2 ? "  " : "") + dist.toFixed(1) + " NM";
             if (!l2) l2 = "SRC " + src;
         } else {
             l2 = "SRC " + src;
@@ -280,36 +308,29 @@
         LINES[4] = l5;
         const lineCount = lay.dense ? 2 : lay.compact ? 3 : 5;
         let count = 0;
-        let maxLen = 0;
         for (let i = 0; i < lineCount; i++) {
-            if (!LINES[i]) continue;
-            count++;
-            if (LINES[i].length > maxLen) maxLen = LINES[i].length;
+            if (LINES[i]) count++;
         }
         if (count === 0) return;
 
-        const size = lay.dense ? 8 : lay.compact ? 9 : 10;
-        const lineH = size + 4;
-        const panelMaxW = lay.dense ? Math.min(ap.w - 12, ap.w * 0.42) : ap.w - 12;
-        const w = Math.min(panelMaxW, Math.ceil(maxLen * size * 0.62) + 16);
-        const h = count * lineH + 8;
-        const x = ap.x + 6;
-        let y = lay.compact ? lay.headingY + 26 : ap.y + 8;
-        if (y + h > ap.y + ap.h - 4) y = Math.max(ap.y + 4, ap.y + ap.h - 4 - h);
+        const size = lay.dense ? 8 : lay.compact ? 9 : 11;
+        const lineH = lay.dense ? 9 : lay.compact ? 11 : 14;
+        const marginX = lay.dense ? 4 : lay.compact ? 6 : 10;
+        const marginBottom = lay.dense ? 4 : lay.compact ? 6 : 8;
+        const x = ap.x + ap.w - marginX;
+        const bottom = ap.y + ap.h - marginBottom;
         const color = nav.valid || fp.activeValid ? "primary" : "muted";
-        draw.panel(ctx, x, y, w, h, panelOpt(color));
-        draw.cornerBox(ctx, x, y, w, h, 4, lineOpt(color, 1.1, true));
         let row = 0;
         for (let i = 0; i < lineCount; i++) {
             const text = LINES[i];
             if (!text) continue;
-            const ty = y + 4 + lineH * (row + 0.5);
+            const ty = bottom - (count - row - 0.5) * lineH;
             draw.haloText(
                 ctx,
                 text,
-                x + 7,
+                x,
                 ty,
-                textOpt(row === 0 ? color : "secondary", size, "left"),
+                textOpt(row === 0 ? color : "secondary", size, "right", "normal"),
             );
             row++;
         }
@@ -335,11 +356,11 @@
         const valid = nav.inRange && Number.isFinite(nav.courseDeviationDeg);
         const color = valid ? "primary" : "muted";
 
-        draw.line(ctx, cx - halfW, y, cx + halfW, y, lineOpt("secondary", 1.2, true));
+        draw.line(ctx, cx - halfW, y, cx + halfW, y, lineOpt("secondary", 1.0, true));
         for (let i = -2; i <= 2; i++) {
             const tx = cx + (halfW / 2) * i;
-            const tick = i === 0 ? 5 : 3;
-            draw.line(ctx, tx, y - tick, tx, y + tick, lineOpt("secondary", 1.1, true));
+            const tick = i === 0 ? 4 : 2.5;
+            draw.line(ctx, tx, y - tick, tx, y + tick, lineOpt("secondary", 1.0, true));
         }
         const dev = finiteOr(nav.courseDeviationDeg, NaN);
         const needleX = cx + clamp(valid ? dev / fullScale : 0, -1, 1) * halfW;
@@ -348,24 +369,24 @@
             ctx,
             needleX,
             y,
-            lay.compact ? 6 : 7,
+            lay.compact ? 4.5 : 5.5,
             color,
-            valid ? 1.8 : 1.3,
-            !valid,
+            valid ? 1.5 : 1.0,
+            true,
         );
         draw.haloText(
             ctx,
             "CDI " + (nav.unitName || "---") + (nav.ident ? " " + nav.ident : ""),
             cx - halfW,
-            y - (lay.compact ? 13 : 15),
-            textOpt("secondary", textSize, "left"),
+            y - (lay.compact ? 12 : 14),
+            textOpt("secondary", textSize, "left", "normal"),
         );
         draw.haloText(
             ctx,
             valid ? (nav.isTo ? "TO" : "FROM") : "NO SIG",
             cx + halfW,
-            y - (lay.compact ? 13 : 15),
-            textOpt(valid ? "primary" : "warning", textSize, "right"),
+            y - (lay.compact ? 12 : 14),
+            textOpt(valid ? "primary" : "warning", textSize, "right", "normal"),
         );
     }
 
@@ -378,23 +399,24 @@
         const lay = getLayout(frame, cfg, snap);
         const ap = frame.aperture;
         const textSize = lay.dense ? 8 : lay.compact ? 9 : 10;
-        const radius = lay.compact ? 14 : 18;
-        const x = ap.x + ap.w - (lay.compact ? 34 : 56);
-        const y = ap.y + radius + (lay.compact ? 20 : 22);
-        draw.circle(ctx, x, y, radius, lineOpt("secondary", 1.1, true));
+        const radius = lay.dense ? 9 : lay.compact ? 11 : 14;
+        const margin = lay.dense ? 4 : lay.compact ? 6 : 10;
+        const x = ap.x + ap.w - margin - radius;
+        const y = ap.y + margin + radius + 2;
+        draw.circle(ctx, x, y, radius, lineOpt("muted", 1.0, true));
         const speed = finiteOr(wind.speedKnt, 0);
         if (speed < 0.5) {
-            draw.circle(ctx, x, y, 2, fillOpt("secondary"));
+            draw.circle(ctx, x, y, 1.6, fillOpt("secondary"));
         } else {
             const heading = finiteOr(snap.attitude.heading360, 0);
             const rel =
                 cfg.windMode === "true" ? wind.directionDeg : wind.directionDeg - heading;
             const angle = (rel - 90) * DEG2RAD;
-            const len = radius - 4;
+            const len = radius - 3;
             const tipX = x + Math.cos(angle) * len;
             const tipY = y + Math.sin(angle) * len;
-            draw.line(ctx, x, y, tipX, tipY, lineOpt("info", 1.6, true));
-            draw.chevron(ctx, tipX, tipY, 6, angle, lineOpt("info", 1.6, true));
+            draw.line(ctx, x, y, tipX, tipY, lineOpt("primary", 1.3, true));
+            draw.chevron(ctx, tipX, tipY, 4.5, angle, lineOpt("primary", 1.3, true));
         }
         const label = lay.compact
             ? "W " + Math.round(speed) + "KT " + pad3(wind.directionDeg) + "°"
@@ -403,8 +425,8 @@
             ctx,
             label,
             x,
-            y + radius + 11,
-            textOpt("secondary", textSize, "center"),
+            y + radius + 9,
+            textOpt("secondary", textSize, "center", "normal"),
         );
     }
 
@@ -443,18 +465,11 @@
         } else {
             text = "AP " + (on ? "ON " + lat : "OFF") + "  " + speedText + "  " + altText;
         }
-        const w = Math.ceil(text.length * size * 0.62 + 16);
-        const h = size + 10;
-        const x = clamp(lay.cx - w / 2, aperture.x + 6, Math.max(aperture.x + 6, aperture.x + aperture.w - 6 - w));
-        const y = lay.dense
-            ? lay.headingY + 34
-            : lay.compact
-              ? lay.headingY + 84
-              : lay.headingY + 40;
+        const margin = lay.dense ? 4 : lay.compact ? 6 : 10;
+        const x = aperture.x + margin;
+        const y = aperture.y + margin + size / 2;
         const color = on ? "primary" : "secondary";
-        draw.panel(ctx, x, y - h / 2, w, h, panelOpt(color));
-        draw.cornerBox(ctx, x, y - h / 2, w, h, 4, lineOpt(color, 1.1, true));
-        draw.haloText(ctx, text, x + w / 2, y, textOpt(color, size, "center"));
+        draw.haloText(ctx, text, x, y, textOpt(color, size, "left", "normal"));
     }
 
     HMD.registerLayer({

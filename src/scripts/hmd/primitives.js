@@ -66,9 +66,12 @@
     const HEADING_LABELS = [];
     for (let i = 0; i < 72; i++) {
         const deg = i * 5;
-        if (deg % 90 === 0) HEADING_LABELS.push(["N", "E", "S", "W"][deg / 90]);
-        else if (deg % 10 === 0) HEADING_LABELS.push(String(deg / 10));
-        else HEADING_LABELS.push(String(deg));
+        if (deg % 10 === 0) {
+            const tens = Math.round(deg / 10) % 36;
+            HEADING_LABELS.push(tens < 10 ? "0" + tens : String(tens));
+        } else {
+            HEADING_LABELS.push(String(deg));
+        }
     }
 
     const FONT_CACHE = Object.create(null);
@@ -109,19 +112,21 @@
         return typeof v === "number" && Number.isFinite(v) ? v : fallback;
     }
 
-    const OPT_LINE_DEFAULT = { color: "primary", width: 1.5, halo: true };
+    const OPT_LINE_DEFAULT = { color: "primary", width: 1.2, halo: true };
     const OPT_PANEL_PLAIN = { border: false };
-    const OPT_TICK_LEFT = { size: 10, weight: "bold", align: "right", color: "primary" };
-    const OPT_TICK_RIGHT = { size: 10, weight: "bold", align: "left", color: "primary" };
-    const OPT_TICK_CENTER = { size: 10, weight: "bold", align: "center", color: "primary" };
+    const OPT_TICK_LEFT = { size: 9, weight: "normal", align: "right", color: "primary" };
+    const OPT_TICK_RIGHT = { size: 9, weight: "normal", align: "left", color: "primary" };
+    const OPT_TICK_CENTER = { size: 9, weight: "normal", align: "center", color: "primary" };
+    const OPT_TICK_HDG = { size: 9, weight: "normal", align: "center", color: "primary" };
+    const OPT_TICK_HDG_SMALL = { size: 8, weight: "normal", align: "center", color: "primary" };
     const OPT_DIGIT_DEFAULT = { digits: 3, size: 14, align: "center", color: "primary" };
-    const OPT_DIAMOND = { color: "warning", width: 1.5, halo: true };
+    const OPT_DIAMOND = { color: "primary", width: 1.1, halo: true };
 
     const BOX_BORDER_OPTS = Object.create(null);
     function boxBorderOpt(color) {
         let o = BOX_BORDER_OPTS[color];
         if (!o) {
-            o = { border: true, color: color, width: 1.4 };
+            o = { border: true, color: color, width: 1.25 };
             BOX_BORDER_OPTS[color] = o;
         }
         return o;
@@ -161,21 +166,25 @@
                 halo: "rgba(0,0,0,0.55)",
                 panel: "rgba(0,8,10,0.42)",
                 brightness: 100,
-                opacity: 100,
+                opacity: 50,
                 night: false,
             };
             this._key = "";
             this._dashCache = new Map();
         }
 
-        update(cfg) {
+        update(cfg, snap) {
             const paletteId =
                 cfg && typeof cfg.palette === "string" && PALETTE_DEFS[cfg.palette]
                     ? cfg.palette
                     : "phosphorGreen";
             const brightness = clamp(finiteOr(cfg && cfg.brightness, 100), 50, 150);
-            const opacity = clamp(finiteOr(cfg && cfg.opacity, 100), 10, 100);
-            const night = !!(cfg && cfg.dayNight === "night");
+            const opacity = clamp(finiteOr(cfg && cfg.opacity, 50), 10, 100);
+            const mode = cfg && cfg.dayNight;
+            const night =
+                mode === "night" ||
+                (mode === "auto" &&
+                    !!(snap && snap.env && snap.env.lightingValid && snap.env.night));
             const key = paletteId + "|" + brightness + "|" + opacity + "|" + (night ? "n" : "d");
             if (key === this._key) return this.style;
             this._key = key;
@@ -197,9 +206,9 @@
                     alpha.toFixed(3) +
                     ")";
             }
-            const haloAlpha = clamp((night ? 0.72 : 0.55) * Math.min(1, alpha + 0.15), 0, 1);
+            const haloAlpha = clamp((night ? 0.5 : 0.34) * Math.min(1, alpha + 0.1), 0, 1);
             st.halo = "rgba(0,0,0," + haloAlpha.toFixed(3) + ")";
-            const panelAlpha = clamp((night ? 0.56 : 0.42) * alpha + 0.08, 0, 0.8);
+            const panelAlpha = clamp((night ? 0.5 : 0.32) * alpha + 0.04, 0, 0.8);
             st.panel = "rgba(0,8,10," + panelAlpha.toFixed(3) + ")";
             st.brightness = brightness;
             st.opacity = opacity;
@@ -237,7 +246,7 @@
             ctx.lineTo(x2, y2);
             if (halo !== false) {
                 ctx.strokeStyle = st.halo;
-                ctx.lineWidth = width + 2;
+                ctx.lineWidth = width + 1.3;
                 ctx.stroke();
             }
             ctx.strokeStyle = st[colorKey] || st.primary;
@@ -251,7 +260,7 @@
             width = Math.max(0.5, finiteOr(width, 1.5));
             if (halo !== false) {
                 ctx.strokeStyle = st.halo;
-                ctx.lineWidth = width + 2;
+                ctx.lineWidth = width + 1.3;
                 ctx.stroke();
             }
             ctx.strokeStyle = st[colorKey] || st.primary;
@@ -310,7 +319,7 @@
                 if (closed) ctx.closePath();
                 if (halo && pass === 0) {
                     ctx.strokeStyle = this.style.halo;
-                    ctx.lineWidth = width + 2;
+                    ctx.lineWidth = width + 1.3;
                     ctx.stroke();
                 } else {
                     ctx.strokeStyle = this.style[colorKey] || this.style.primary;
@@ -346,7 +355,7 @@
             if (halo) {
                 ctx.setLineDash(dashArray);
                 ctx.strokeStyle = this.style.halo;
-                ctx.lineWidth = width + 2;
+                ctx.lineWidth = width + 1.3;
                 ctx.stroke();
             }
             ctx.setLineDash(dashArray);
@@ -402,7 +411,7 @@
             ctx.arc(cx, cy, radius, 0, Math.PI * 2, false);
             if (halo) {
                 ctx.strokeStyle = this.style.halo;
-                ctx.lineWidth = width + 2;
+                ctx.lineWidth = width + 1.3;
                 ctx.stroke();
             }
             if (o.fill) {
@@ -499,8 +508,10 @@
             }
             const o = opt || OPT_PANEL_PLAIN;
             ctx.save();
-            ctx.fillStyle = this.style.panel;
-            ctx.fillRect(x, y, w, h);
+            if (o.fill === true) {
+                ctx.fillStyle = this.style.panel;
+                ctx.fillRect(x, y, w, h);
+            }
             if (o.border) {
                 const width = finiteOr(o.width, 1.4);
                 const colorKey = this._colorKey(o, "primary");
@@ -519,7 +530,7 @@
             }
             const o = opt || OPT_DIGIT_DEFAULT;
             const size = finiteOr(o.size, 12);
-            const weight = o.weight || "bold";
+            const weight = o.weight || "normal";
             const align = o.align || "left";
             const baseline = o.baseline || "middle";
             const colorKey = this._colorKey(o, "primary");
@@ -536,7 +547,7 @@
             if (alpha !== 1) ctx.globalAlpha = ctx.globalAlpha * alpha;
             if (halo) {
                 ctx.strokeStyle = st.halo;
-                ctx.lineWidth = finiteOr(o.width, 1) + 2;
+                ctx.lineWidth = Math.max(1.4, finiteOr(o.width, 1) + size * 0.08);
                 ctx.strokeText(txt, x, y);
             }
             ctx.fillStyle = st[colorKey] || st.primary;
@@ -573,7 +584,7 @@
                 }
             }
             ctx.save();
-            ctx.font = fontFor(size, "bold");
+            ctx.font = fontFor(size, "normal");
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.lineJoin = "round";
@@ -605,7 +616,7 @@
             const st = this.style;
             if (halo) {
                 ctx.strokeStyle = st.halo;
-                ctx.lineWidth = Math.max(2.5, size * 0.22);
+                ctx.lineWidth = Math.max(1.6, size * 0.14);
                 ctx.strokeText(text, x, y);
             }
             ctx.fillStyle = st[colorKey] || st.primary;
@@ -646,11 +657,11 @@
                 if (y < centerY - halfHeight - 0.5 || y > centerY + halfHeight + 0.5) continue;
                 const majorRatio = tickValue / majorStep;
                 const isMajor = Math.abs(majorRatio - Math.round(majorRatio)) < 1e-6;
-                const len = isMajor ? (compact ? 8 : 10) : compact ? 4 : 5;
+                const len = isMajor ? (compact ? 5 : 7) : compact ? 3 : 4;
                 this._strokeLine(
                     ctx,
                     tickColor,
-                    isMajor ? 1.3 : 1,
+                    isMajor ? 1.15 : 0.95,
                     spineX,
                     y,
                     spineX + tickSide * len,
@@ -663,7 +674,7 @@
                     if (Math.abs(labelRatio - Math.round(labelRatio)) < 1e-6) {
                         const rounded = Math.round(tickValue);
                         if (!spec.hideZeroLabel || rounded !== 0) {
-                            const tx = spineX + tickSide * (len + 5);
+                            const tx = spineX + tickSide * (len + 4);
                             this.haloText(ctx, String(rounded), tx, y, labelOpt);
                         }
                     }
@@ -675,7 +686,7 @@
             this._strokeLine(
                 ctx,
                 spineColor,
-                compact ? 1.3 : 1.5,
+                compact ? 0.95 : 1.05,
                 spineX,
                 centerY - halfHeight,
                 spineX,
@@ -685,13 +696,13 @@
             );
 
             const boxDir = -tickSide;
-            const boxW = finiteOr(spec.boxWidth, compact ? 58 : 66);
-            const boxH = finiteOr(spec.boxHeight, compact ? 24 : 28);
-            const boxEdge = spineX + boxDir * 6;
+            const boxW = finiteOr(spec.boxWidth, compact ? 52 : 62);
+            const boxH = finiteOr(spec.boxHeight, compact ? 22 : 26);
+            const boxEdge = spineX + boxDir * (compact ? 4 : 5);
             const boxX = boxDir > 0 ? boxEdge : boxEdge - boxW;
             const boxY = centerY - boxH / 2;
             this.panel(ctx, boxX, boxY, boxW, boxH, boxBorderOpt(spineColor));
-            const digitSize = finiteOr(spec.digitSize, compact ? 12 : 14);
+            const digitSize = finiteOr(spec.digitSize, compact ? 11 : 13);
             const readout = readoutOpt(
                 finiteOr(spec.digits, 3),
                 digitSize,
@@ -700,43 +711,26 @@
             );
             this.rollingDigits(ctx, value, boxX + boxW / 2, centerY, readout);
 
-            if (spec.showBugSlot !== false) {
-                const slotX = boxEdge + boxDir * 1.5;
-                this._strokeLine(
-                    ctx,
-                    "muted",
-                    1,
-                    slotX,
-                    centerY - boxH * 0.26,
-                    slotX,
-                    centerY + boxH * 0.26,
-                    false,
-                    1,
-                );
-            }
+            // Open pointer on the readout box, facing inward toward the aircraft.
+            const ptrLen = compact ? 4 : 5;
+            const ptrHalf = compact ? 3.5 : 4.5;
+            const ptrBaseX = boxDir > 0 ? boxX + boxW - 1 : boxX + 1;
+            const ptrTipX = boxDir > 0 ? boxX + boxW + ptrLen : boxX - ptrLen;
+            this._strokeLine(ctx, spineColor, 1.2, ptrBaseX, centerY - ptrHalf, ptrTipX, centerY, true, 1);
+            this._strokeLine(ctx, spineColor, 1.2, ptrTipX, centerY, ptrBaseX, centerY + ptrHalf, true, 1);
 
             const bugValue = finiteOr(spec.bugValue, NaN);
-            const bugColor = spec.bugColor || "warning";
+            const bugColor = spec.bugColor || "primary";
             if (Number.isFinite(bugValue)) {
                 let bugDelta = (bugValue - value) * pxPerUnit;
                 bugDelta = clamp(bugDelta, -halfHeight, halfHeight);
                 const bugY = centerY - bugDelta;
-                this._strokeLine(
-                    ctx,
-                    bugColor,
-                    1.8,
-                    spineX - 7,
-                    bugY,
-                    spineX + 7,
-                    bugY,
-                    true,
-                    1,
-                );
+                this._strokeLine(ctx, bugColor, 1.4, spineX - 6, bugY, spineX + 6, bugY, true, 1);
                 this.chevron(
                     ctx,
-                    spineX + tickSide * 12,
+                    spineX + tickSide * 11,
                     bugY,
-                    5,
+                    compact ? 3.6 : 4.2,
                     tickSide < 0 ? 0 : Math.PI,
                     bugOpt(bugColor),
                 );
@@ -760,34 +754,31 @@
             const endIdx = Math.ceil((value + span) / minorStep);
             const count = Math.min(160, endIdx - startIdx + 1);
             const baseColor = spec.color || "primary";
-            this._strokeLine(
-                ctx,
-                baseColor,
-                compact ? 1.3 : 1.5,
-                cx - halfWidth,
-                y,
-                cx + halfWidth,
-                y,
-                true,
-                1,
-            );
+            const readoutY = finiteOr(spec.readoutY, y + (compact ? 12 : 14));
+            const boxW = finiteOr(spec.readoutW, compact ? 50 : 56);
+            const boxH = finiteOr(spec.readoutH, compact ? 20 : 22);
+            const boxX = cx - boxW / 2;
+            const boxY = readoutY - boxH / 2;
+            const labelOpt = compact ? OPT_TICK_HDG_SMALL : OPT_TICK_HDG;
+            const labelClear = boxW / 2 + (compact ? 7 : 11);
+
             ctx.save();
             ctx.beginPath();
-            ctx.rect(cx - halfWidth, y - 4, halfWidth * 2, 44);
+            ctx.rect(cx - halfWidth, y - 10, halfWidth * 2, boxH + 34);
             ctx.clip();
-            const labelOpt = OPT_TICK_CENTER;
             for (let i = 0; i < count; i++) {
                 const deg = (startIdx + i) * minorStep;
-                let delta = ((deg - value + 540) % 360) - 180;
+                const delta = ((deg - value + 540) % 360) - 180;
                 const x = cx + delta * pxPerDeg;
                 if (x < cx - halfWidth || x > cx + halfWidth) continue;
+                if (Math.abs(x - cx) < boxW / 2 + 1) continue;
                 const majorRatio = deg / majorStep;
                 const isMajor = Math.abs(majorRatio - Math.round(majorRatio)) < 1e-6;
-                const len = isMajor ? (compact ? 7 : 9) : compact ? 4 : 5;
+                const len = isMajor ? (compact ? 6 : 7) : compact ? 3 : 4;
                 this._strokeLine(
                     ctx,
                     baseColor,
-                    isMajor ? 1.3 : 1,
+                    isMajor ? 1.15 : 0.95,
                     x,
                     y,
                     x,
@@ -798,45 +789,41 @@
                 if (isMajor) {
                     const labelRatio = deg / labelStep;
                     if (Math.abs(labelRatio - Math.round(labelRatio)) < 1e-6) {
-                        const norm = ((Math.round(deg) % 360) + 360) % 360;
-                        const idx5 = Math.round(norm / 5) % 72;
-                        const label = HEADING_LABELS[idx5] || String(norm);
-                        this.haloText(ctx, label, x, y + len + 9, labelOpt);
+                        if (Math.abs(x - cx) >= labelClear) {
+                            const norm = ((Math.round(deg) % 360) + 360) % 360;
+                            const idx5 = Math.round(norm / 5) % 72;
+                            const label = HEADING_LABELS[idx5] || String(norm);
+                            this.haloText(ctx, label, x, readoutY, labelOpt);
+                        }
                     }
                 }
             }
             ctx.restore();
 
-            const tight = Math.max(4, Math.min(halfWidth - 6, halfWidth * 0.55));
-            this._strokeLine(ctx, baseColor, 2, cx, y - 5, cx, y + 15, true, 1);
-            this.chevron(ctx, cx, y - 10, 5, Math.PI / 2, lineOpt(baseColor, 1.6));
-
-            const readoutY = finiteOr(spec.readoutY, y - 22);
-            const boxW = finiteOr(spec.readoutW, 66);
-            const boxH = finiteOr(spec.readoutH, 26);
-            const boxX = cx - boxW / 2;
-            const boxY = readoutY - boxH / 2;
+            // Short center lubber tick above the heading box.
+            this._strokeLine(ctx, baseColor, 1.1, cx, y - 6, cx, y - 1, true, 1);
             this.panel(ctx, boxX, boxY, boxW, boxH, boxBorderOpt(baseColor));
             const readout = readoutOpt(
                 finiteOr(spec.digits, 3),
-                finiteOr(spec.digitSize, compact ? 12 : 14),
+                finiteOr(spec.digitSize, compact ? 11 : 13),
                 baseColor,
                 false,
             );
             this.rollingDigits(ctx, value, cx, readoutY, readout);
 
+            const tight = Math.max(4, Math.min(halfWidth - 4, halfWidth));
             const groundTrack = finiteOr(spec.groundTrack, NaN);
             if (Number.isFinite(groundTrack)) {
-                let delta = ((groundTrack - value + 540) % 360) - 180;
+                const delta = ((groundTrack - value + 540) % 360) - 180;
                 const x = cx + delta * pxPerDeg;
                 if (x >= cx - tight && x <= cx + tight) {
-                    const s = 5;
-                    const dy = y - 4;
+                    const s = compact ? 2.8 : 3.5;
+                    const dy = y - 2.5;
                     const o = OPT_DIAMOND;
-                    this._strokeLine(ctx, o.color, o.width, x, dy - s, x + s, dy, true, 1);
-                    this._strokeLine(ctx, o.color, o.width, x + s, dy, x, dy + s, true, 1);
-                    this._strokeLine(ctx, o.color, o.width, x, dy + s, x - s, dy, true, 1);
-                    this._strokeLine(ctx, o.color, o.width, x - s, dy, x, dy - s, true, 1);
+                    this._strokeLine(ctx, baseColor, o.width, x, dy - s, x + s, dy, true, 1);
+                    this._strokeLine(ctx, baseColor, o.width, x + s, dy, x, dy + s, true, 1);
+                    this._strokeLine(ctx, baseColor, o.width, x, dy + s, x - s, dy, true, 1);
+                    this._strokeLine(ctx, baseColor, o.width, x - s, dy, x, dy - s, true, 1);
                 }
             }
         }

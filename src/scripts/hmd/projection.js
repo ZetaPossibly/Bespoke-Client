@@ -6,6 +6,7 @@
     HMD.projectionLoaded = true;
 
     const DIRECTION_RANGE_M = 10000;
+    const NEAR_CLIP_M = 1;
     const DEG2RAD = Math.PI / 180;
 
     function clamp(v, lo, hi) {
@@ -66,6 +67,8 @@
                 target: new Cartesian3(),
                 diff: new Cartesian3(),
                 dir: new Cartesian3(),
+                segA: new Cartesian3(),
+                segB: new Cartesian3(),
                 origin: new Cartesian3(),
                 window: new Cartesian2(),
                 column: new Cesium.Cartesian4(),
@@ -106,6 +109,12 @@
                 },
                 projectDirection(dir, out) {
                     return self.projectDirection(dir, out);
+                },
+                projectEnuDirection(dir, out) {
+                    return self.projectEnuDirection(dir, out);
+                },
+                projectWorldSegment(llaA, llaB, outA, outB) {
+                    return self.projectWorldSegment(llaA, llaB, outA, outB);
                 },
                 projectAzEl(azDeg, elDeg, out) {
                     return self.projectAzEl(azDeg, elDeg, out);
@@ -231,6 +240,31 @@
             return result;
         }
 
+        _projectWorldCartesian(scene, camera, point, result) {
+            const Cesium = window.Cesium;
+            const scratch = this.scratch;
+            Cesium.Cartesian3.subtract(point, camera.positionWC, scratch.diff);
+            if (Cesium.Cartesian3.dot(camera.directionWC, scratch.diff) <= 0) {
+                return invalidProjection(result);
+            }
+            const projected = Cesium.SceneTransforms.worldToWindowCoordinates(
+                scene,
+                point,
+                scratch.window,
+            );
+            if (
+                !projected ||
+                !Number.isFinite(projected.x) ||
+                !Number.isFinite(projected.y)
+            ) {
+                return invalidProjection(result);
+            }
+            result.x = projected.x;
+            result.y = projected.y;
+            result.inFront = true;
+            return this._finalizeProjection(result);
+        }
+
         projectWorld(lla, out) {
             const result = out || {};
             if (!lla || lla.length < 3) return invalidProjection(result);
@@ -264,26 +298,115 @@
                 Cesium.Ellipsoid.WGS84,
                 scratch.target,
             );
-            Cesium.Cartesian3.subtract(scratch.target, camera.positionWC, scratch.diff);
-            if (Cesium.Cartesian3.dot(camera.directionWC, scratch.diff) <= 0) {
-                return invalidProjection(result);
-            }
-            const projected = Cesium.SceneTransforms.worldToWindowCoordinates(
+            return this._projectWorldCartesian(
                 scene,
+                camera,
                 scratch.target,
-                scratch.window,
+                result,
             );
+        }
+
+        projectWorldSegment(llaA, llaB, outA, outB) {
+            const resultA = outA || {};
+            const resultB = outB || {};
+            invalidProjection(resultA);
+            invalidProjection(resultB);
             if (
-                !projected ||
-                !Number.isFinite(projected.x) ||
-                !Number.isFinite(projected.y)
+                !llaA ||
+                llaA.length < 3 ||
+                !llaB ||
+                llaB.length < 3 ||
+                !this._ensureScratch()
             ) {
-                return invalidProjection(result);
+                return false;
             }
-            result.x = projected.x;
-            result.y = projected.y;
-            result.inFront = true;
-            return this._finalizeProjection(result);
+
+            const viewer = this._resolveViewer();
+            const scene = viewer && viewer.scene;
+            const camera = scene && scene.camera;
+            if (!scene || !camera) return false;
+
+            const aLat = llaA[0];
+            const aLon = llaA[1];
+            const aAlt = llaA[2];
+            const bLat = llaB[0];
+            const bLon = llaB[1];
+            const bAlt = llaB[2];
+            if (
+                typeof aLat !== "number" ||
+                typeof aLon !== "number" ||
+                typeof aAlt !== "number" ||
+                typeof bLat !== "number" ||
+                typeof bLon !== "number" ||
+                typeof bAlt !== "number" ||
+                !Number.isFinite(aLat) ||
+                !Number.isFinite(aLon) ||
+                !Number.isFinite(aAlt) ||
+                !Number.isFinite(bLat) ||
+                !Number.isFinite(bLon) ||
+                !Number.isFinite(bAlt)
+            ) {
+                return false;
+            }
+
+            const Cesium = window.Cesium;
+            const scratch = this.scratch;
+            const segA = scratch.segA;
+            const segB = scratch.segB;
+            Cesium.Cartesian3.fromDegrees(
+                aLon,
+                aLat,
+                aAlt,
+                Cesium.Ellipsoid.WGS84,
+                segA,
+            );
+            Cesium.Cartesian3.fromDegrees(
+                bLon,
+                bLat,
+                bAlt,
+                Cesium.Ellipsoid.WGS84,
+                segB,
+            );
+
+            Cesium.Cartesian3.subtract(segA, camera.positionWC, scratch.diff);
+            const distA = Cesium.Cartesian3.dot(camera.directionWC, scratch.diff);
+            Cesium.Cartesian3.subtract(segB, camera.positionWC, scratch.diff);
+            const distB = Cesium.Cartesian3.dot(camera.directionWC, scratch.diff);
+            if (distA < NEAR_CLIP_M && distB < NEAR_CLIP_M) return false;
+
+            if (distA < NEAR_CLIP_M || distB < NEAR_CLIP_M) {
+                const t = (NEAR_CLIP_M - distA) / (distB - distA);
+                if (!Number.isFinite(t)) return false;
+                if (distA < NEAR_CLIP_M) {
+                    segA.x += (segB.x - segA.x) * t;
+                    segA.y += (segB.y - segA.y) * t;
+                    segA.z += (segB.z - segA.z) * t;
+                } else {
+                    segB.x = segA.x + (segB.x - segA.x) * t;
+                    segB.y = segA.y + (segB.y - segA.y) * t;
+                    segB.z = segA.z + (segB.z - segA.z) * t;
+                }
+            }
+
+            this._projectWorldCartesian(scene, camera, segA, resultA);
+            if (
+                !resultA.inFront ||
+                !Number.isFinite(resultA.x) ||
+                !Number.isFinite(resultA.y)
+            ) {
+                invalidProjection(resultB);
+                return false;
+            }
+            this._projectWorldCartesian(scene, camera, segB, resultB);
+            if (
+                !resultB.inFront ||
+                !Number.isFinite(resultB.x) ||
+                !Number.isFinite(resultB.y)
+            ) {
+                invalidProjection(resultA);
+                return false;
+            }
+            return true;
         }
 
         projectDirection(unitWorldDir, out) {
@@ -350,6 +473,43 @@
             result.y = projected.y;
             result.inFront = true;
             return this._finalizeProjection(result);
+        }
+
+        projectEnuDirection(enuDir, out) {
+            const result = out || {};
+            if (!enuDir) return invalidProjection(result);
+            const enu = this._enu;
+            if (!enu || !this._ensureScratch()) return invalidProjection(result);
+
+            let dx;
+            let dy;
+            let dz;
+            if (Array.isArray(enuDir)) {
+                dx = enuDir[0];
+                dy = enuDir[1];
+                dz = enuDir[2];
+            } else {
+                dx = enuDir.x;
+                dy = enuDir.y;
+                dz = enuDir.z;
+            }
+            if (
+                typeof dx !== "number" ||
+                typeof dy !== "number" ||
+                typeof dz !== "number" ||
+                !Number.isFinite(dx) ||
+                !Number.isFinite(dy) ||
+                !Number.isFinite(dz) ||
+                (dx === 0 && dy === 0 && dz === 0)
+            ) {
+                return invalidProjection(result);
+            }
+
+            const dir = this.scratch.dir;
+            dir.x = enu.east.x * dx + enu.north.x * dy + enu.up.x * dz;
+            dir.y = enu.east.y * dx + enu.north.y * dy + enu.up.y * dz;
+            dir.z = enu.east.z * dx + enu.north.z * dy + enu.up.z * dz;
+            return this.projectDirection(dir, result);
         }
 
         projectAzEl(azDeg, elDeg, out) {
@@ -529,11 +689,10 @@
                     w = Math.min(base, canvasW);
                     h = Math.min(base * 0.78, canvasH);
                 }
-                let eyeOffset = 0;
-                if (safeCfg.eyeSide === "left") eyeOffset = -0.3 * base;
-                else if (safeCfg.eyeSide === "right") eyeOffset = 0.3 * base;
-                const cx = canvasW / 2 + eyeOffset;
-                const cy = canvasH / 2;
+                const offsetX = clamp(finiteOr(safeCfg.offsetX, 0), -400, 400);
+                const offsetY = clamp(finiteOr(safeCfg.offsetY, 0), -400, 400);
+                const cx = canvasW / 2 + offsetX;
+                const cy = canvasH / 2 + offsetY;
                 this.setAperture({
                     shape: shape,
                     x: cx - w / 2,
@@ -549,8 +708,8 @@
             } else {
                 const hudDeg = clamp(finiteOr(safeCfg.hudFovDeg, 40), 20, 80);
                 const base = hudDeg * pxPerDeg;
-                const w = Math.min(base, canvasW);
-                const h = Math.min(base * 0.78, canvasH);
+                const w = base;
+                const h = base * 0.78;
                 const inFront = !!(nose.inFront && Number.isFinite(nose.x) && Number.isFinite(nose.y));
                 const cx = inFront ? nose.x : -1e6;
                 const cy = inFront ? nose.y : -1e6;
