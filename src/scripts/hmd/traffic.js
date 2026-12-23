@@ -192,17 +192,13 @@
             veLon: 0,
             veAlt: 0,
             hasVelocity: false,
-            callsign: "",
             callsignLower: "",
             callsignText: "N/A",
             aircraftName: "unknown",
-            aircraftId: "",
             isTraffic: false,
             stale: false,
-            ageMs: 0,
             tasKts: NaN,
             isGhost: false,
-            active: false,
             lostAtMs: 0,
             durationMs: 0,
             rangeM: 0,
@@ -235,14 +231,11 @@
         target.veLon = source.veLon;
         target.veAlt = source.veAlt;
         target.hasVelocity = source.hasVelocity;
-        target.callsign = source.callsign;
         target.callsignLower = source.callsignLower;
         target.callsignText = source.callsignText;
         target.aircraftName = source.aircraftName;
-        target.aircraftId = source.aircraftId;
         target.isTraffic = source.isTraffic;
         target.stale = source.stale;
-        target.ageMs = source.ageMs;
         target.tasKts = source.tasKts;
         target.rangeM = source.rangeM;
         target.horizM = source.horizM;
@@ -263,7 +256,6 @@
         target.softLabel = source.softLabel;
         target.cueText = source.cueText;
         target.isGhost = false;
-        target.active = false;
     }
 
     function refreshTrackText(track, cfg) {
@@ -355,7 +347,6 @@
             this.designatedLost = false;
             this._lastSeen.hasData = false;
             this._lastSeen.isGhost = false;
-            this._lastSeen.active = false;
             this._ghostActive = false;
             this._designatedOrderIndex = -1;
             this._lastEvalMs = -Infinity;
@@ -487,7 +478,6 @@
             this._ghostActive = false;
             this._lastSeen.hasData = false;
             this._lastSeen.isGhost = false;
-            this._lastSeen.active = false;
             this._designatedOrderIndex = -1;
             this._occlusionId = null;
             this._occlusionValue = false;
@@ -754,13 +744,10 @@
                     track.lla[0] = lat;
                     track.lla[1] = lon;
                     track.lla[2] = alt;
-                    track.callsign = callsign;
                     track.callsignLower = callsignLower;
                     track.callsignText = callsign || "N/A";
                     track.aircraftName = aircraftName;
-                    track.aircraftId = aircraftId;
                     track.isTraffic = isTraffic;
-                    track.ageMs = ageMs;
                     track.stale = ageMs > maxAgeMs * 0.6;
                     const tasRaw = lastUpdate.st ? lastUpdate.st.as : undefined;
                     track.tasKts =
@@ -768,7 +755,6 @@
                             ? tasRaw
                             : NaN;
                     track.isGhost = false;
-                    track.active = false;
                     track.occluded = false;
                     this._readTargetVelocity(track, user);
                     this._computeGeometry(track);
@@ -829,7 +815,6 @@
                 this._ghostActive = false;
                 this._lastSeen.hasData = false;
                 this._lastSeen.isGhost = false;
-                this._lastSeen.active = false;
                 this._designatedOrderIndex = -1;
                 return;
             }
@@ -846,7 +831,6 @@
                 this._ghostStart[2] = ghost.lla[2];
                 ghost.lostAtMs = nowMs;
                 ghost.durationMs = (ghost.isTraffic ? ghostSec * 2 : ghostSec) * 1000;
-                ghost.active = true;
                 ghost.isGhost = true;
                 this._ghostActive = true;
             }
@@ -865,7 +849,6 @@
             const ghost = this._lastSeen;
             const orderIndex = this._designatedOrderIndex;
             this._ghostActive = false;
-            ghost.active = false;
             ghost.isGhost = false;
             ghost.hasData = false;
             this.designated = null;
@@ -939,11 +922,9 @@
             }
             const track = this.designated;
             if (!track) return;
-            if (
-                this._occlusionId === track.id &&
-                nowMs - this._lastOcclusionMs < OCCLUSION_INTERVAL_MS
-            ) {
-                track.occluded = this._occlusionValue;
+            if (nowMs - this._lastOcclusionMs < OCCLUSION_INTERVAL_MS) {
+                track.occluded =
+                    this._occlusionId === track.id ? this._occlusionValue : false;
                 return;
             }
             const viewer = window.geofs && window.geofs.api && window.geofs.api.viewer;

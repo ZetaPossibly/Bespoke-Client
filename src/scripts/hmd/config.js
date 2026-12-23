@@ -735,7 +735,7 @@
             buimType: "text",
             buimGroup: "Traffic",
             label: "Callsign Exclude (=exact, * ?)",
-            default: "Foo, \"\"",
+            default: "=Foo, \"\"",
             affectsProfile: false,
         },
         {

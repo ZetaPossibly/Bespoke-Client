@@ -33,6 +33,9 @@
     const badgeTexts = ["", "", "", ""];
     const badgeColors = ["", "", "", ""];
 
+    let rangeHeadingRounded = NaN;
+    let rangeHeadingText = "HDG ---";
+
     const RANGE_MARKS_KM = [
         { value: 5, text: "5 km" },
         { value: 10, text: "10 km 3D" },
@@ -314,13 +317,25 @@
         const marks = cfg.trafficUnits === "nm" ? RANGE_MARKS_NM : RANGE_MARKS_KM;
         const maxValue = marks[marks.length - 1].value;
         const originY = lay.bottom - 6;
-        const topLimit = lay.top + (lay.compact ? 28 : 38);
+        const topLimit = lay.top + (lay.compact ? 44 : 56);
         const maxR = Math.min(originY - topLimit, lay.visW * 0.42);
         if (maxR < 24) return;
         const cx = lay.cx;
         const span = 55 * DEG2RAD;
         const size = lay.compact ? 8 : 9;
         const arcOpt = lineOpt("secondary", 1.0, true);
+        const headingValue = snap && snap.attitude ? snap.attitude.heading360 : 0;
+        const rawHeading =
+            typeof headingValue === "number" && Number.isFinite(headingValue)
+                ? headingValue
+                : 0;
+        let heading = Math.round(rawHeading) % 360;
+        if (heading < 0) heading += 360;
+        if (heading !== rangeHeadingRounded) {
+            rangeHeadingRounded = heading;
+            rangeHeadingText =
+                "HDG " + (heading < 10 ? "00" : heading < 100 ? "0" : "") + heading + "°";
+        }
         for (let i = 0; i < marks.length; i++) {
             const mark = marks[i];
             const radius = maxR * (mark.value / maxValue);
@@ -356,11 +371,21 @@
         draw.chevron(
             ctx,
             cx,
-            originY - maxR - 7,
-            lay.compact ? 3.2 : 4,
+            originY - 1,
+            lay.compact ? 3 : 3.8,
             -Math.PI / 2,
-            lineOpt("primary", 1.2, true),
+            lineOpt("primary", 1.25, true),
         );
+        const headingY = originY - maxR - 20;
+        if (headingY > lay.top + 9) {
+            draw.haloText(
+                ctx,
+                rangeHeadingText,
+                cx,
+                headingY,
+                textOpt("primary", size, "center", "bold"),
+            );
+        }
     }
 
     function renderListPanel(ctx, snap, tracks, frame, draw, cfg) {

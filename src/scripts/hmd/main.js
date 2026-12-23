@@ -76,9 +76,9 @@
             ctx.save();
             if (frame.mode !== "monitor") draw.clipAperture(ctx, frame.aperture);
             registry.render(ctx, snapshot, traffic, frame, draw, cfg);
-            drawPointerNotice(ctx, snapshot, frame, draw, cfg, now);
             ctx.restore();
         }
+        if (draw) drawPointerNotice(ctx, snapshot, frame, draw, cfg, now);
         if (draw && registry && registry.hasFaults()) {
             registry.drawFaults(ctx, frame, draw);
         }
@@ -88,25 +88,36 @@
         if (!input || typeof input.getNotice !== "function" || !HMD.layers) return;
         const text = input.getNotice(nowMs);
         if (!text) return;
-        const lay = HMD.layers.getLayout(frame, cfg, snapshot);
-        const size = lay.dense ? 8 : lay.compact ? 9 : 10;
+        const inView = frame.cameraAllowed && frame.apertureVisible;
+        const lay = inView ? HMD.layers.getLayout(frame, cfg, snapshot) : null;
+        const canvasW = Number.isFinite(frame.canvasW) ? frame.canvasW : 0;
+        const canvasH = Number.isFinite(frame.canvasH) ? frame.canvasH : 0;
+        const left = lay ? lay.left : 0;
+        const right = lay ? lay.right : canvasW;
+        const top = lay ? lay.top + 4 : 8;
+        const bottom = lay ? lay.bottom - 4 : canvasH - 8;
+        const visW = lay ? lay.visW : canvasW;
+        const visH = lay ? lay.visH : canvasH;
+        if (!(visW > 0) || !(visH > 0)) return;
+        const size = lay ? (lay.dense ? 8 : lay.compact ? 9 : 10) : 10;
         const fit = HMD.layers.fitTextSize(
             text,
-            Math.max(0, lay.visW - 16),
+            Math.max(0, visW - 16),
             size,
         );
         const fontSize = fit > 0 ? fit : size;
         const w = Math.min(
-            Math.max(0, lay.visW - 6),
+            Math.max(0, right - left - 6),
             Math.ceil(text.length * fontSize * 0.62 + 18),
         );
         if (w < 40) return;
         const h = fontSize + 12;
-        const x = Math.max(lay.left + 3, Math.min(lay.right - w - 3, lay.cx - w / 2));
-        const y = Math.max(
-            lay.top + 4,
-            lay.cy - Math.min(lay.visH * 0.28, 80) - h / 2,
-        );
+        const cx = lay ? lay.cx : canvasW / 2;
+        const cy = lay ? lay.cy - Math.min(visH * 0.28, 80) : Math.min(canvasH * 0.18, 120);
+        const x = Math.max(left + 3, Math.min(right - w - 3, cx - w / 2));
+        const y = Math.max(top, Math.min(bottom - h, cy - h / 2));
+        ctx.save();
+        if (inView && frame.mode !== "monitor") draw.clipAperture(ctx, frame.aperture);
         draw.panel(ctx, x, y, w, h, NOTICE_PANEL);
         draw.haloText(
             ctx,
@@ -115,6 +126,7 @@
             y + h / 2,
             HMD.layers.textOpt("warning", fontSize, "center", "bold"),
         );
+        ctx.restore();
     }
 
     function attachScene() {

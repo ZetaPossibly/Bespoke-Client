@@ -130,10 +130,7 @@
         function onCanvasMouseDown(e) {
             if (!pointerArmed) return;
             e.stopPropagation();
-            if (e.button === 2) {
-                e.preventDefault();
-                disarmPointer();
-            }
+            if (e.button === 2) e.preventDefault();
         }
 
         function disarmPointer() {
