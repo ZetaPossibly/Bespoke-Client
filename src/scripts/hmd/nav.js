@@ -18,9 +18,9 @@
     const textOpt = L.textOpt;
     const fillOpt = L.fillOpt;
     const getLayout = L.getLayout;
+    const fitTextSize = L.fitTextSize;
 
     const DEG2RAD = Math.PI / 180;
-    const MODES = ["FLIGHT", "NAV", "APPROACH", "CUSTOM"];
     const LINES = ["", "", "", "", ""];
 
     const NAV_BUGS =
@@ -137,12 +137,12 @@
     }
     HMD.updateNavBugs = updateNavBugs;
 
-    // ------------------------------------------------------------------
+     
     // nav.waypointCue
-    // ------------------------------------------------------------------
+     
     function renderWaypointCue(ctx, snap, tracks, frame, draw, cfg) {
         const lay = getLayout(frame, cfg, snap);
-        const ap = frame.aperture;
+        if (!lay.fixedVisible) return;
         const fp = snap.flightPlan;
         const nav = snap.nav;
 
@@ -183,24 +183,41 @@
         const textSize = lay.dense ? 8 : lay.compact ? 9 : 10;
         if (onScreen && !clamped.clamped) {
             drawTriangle(draw, ctx, clamped.x, clamped.y, size, "primary", 1.3, true);
-            const identY = clamped.y + size + textSize * 0.9 + 4;
-            draw.haloText(
-                ctx,
-                ident || "WPT",
-                clamped.x,
-                identY,
-                textOpt("primary", textSize, "center", "normal"),
-            );
             let dist = NaN;
             if (fp.activeValid && Number.isFinite(fp.distanceNm)) dist = fp.distanceNm;
             else if (nav.valid && Number.isFinite(nav.distanceNm)) dist = nav.distanceNm;
+            const identText = ident || "WPT";
+            const distText = Number.isFinite(dist) ? dist.toFixed(1) + " NM" : "";
+            const distSize = lay.dense ? 7 : lay.compact ? 8 : 9;
+            const labelHalf =
+                Math.max(identText.length * textSize, distText.length * distSize) * 0.31;
+            const cornerW = lay.cornerRight - lay.cornerLeft;
+            const labelX =
+                cornerW > labelHalf * 2 + 8
+                    ? clamp(
+                          clamped.x,
+                          lay.cornerLeft + labelHalf + 2,
+                          lay.cornerRight - labelHalf - 2,
+                      )
+                    : lay.cx;
+            let identY = clamped.y + size + textSize * 0.9 + 4;
+            const lastY = Number.isFinite(dist) ? identY + textSize + 2 : identY;
+            const maxY = lay.cornerBottom - textSize * 0.5 - 2;
+            if (lastY > maxY) identY -= lastY - maxY;
+            draw.haloText(
+                ctx,
+                identText,
+                labelX,
+                identY,
+                textOpt("primary", textSize, "center", "normal"),
+            );
             if (Number.isFinite(dist)) {
                 draw.haloText(
                     ctx,
-                    dist.toFixed(1) + " NM",
-                    clamped.x,
+                    distText,
+                    labelX,
                     identY + textSize + 2,
-                    textOpt("secondary", lay.dense ? 7 : lay.compact ? 8 : 9, "center", "normal"),
+                    textOpt("secondary", distSize, "center", "normal"),
                 );
             }
             return;
@@ -223,26 +240,48 @@
             label += " " + (delta >= 0 ? "R" : "L") + Math.abs(Math.round(delta)) + "°";
         }
         const cosA = Math.cos(clamped.angleRad);
-        const tx = clamp(
-            clamped.x - cosA * 14,
-            ap.x + 4,
-            ap.x + ap.w - 4,
-        );
-        const ty = clamp(
-            clamped.y - Math.sin(clamped.angleRad) * 14,
-            ap.y + 12,
-            ap.y + ap.h - 8,
-        );
+        const sinA = Math.sin(clamped.angleRad);
         const align = cosA > 0.35 ? "right" : cosA < -0.35 ? "left" : "center";
-        draw.haloText(ctx, label, tx, ty, textOpt("primary", textSize, align, "normal"));
+        const labelW = label.length * textSize * 0.62;
+        const cornerW = lay.cornerRight - lay.cornerLeft;
+        const fits = cornerW > 8 && labelW <= cornerW - 8;
+        let tx = clamped.x - cosA * 14;
+        if (fits) {
+            if (align === "left") tx = clamp(tx, lay.cornerLeft + 4, lay.cornerRight - 4 - labelW);
+            else if (align === "right")
+                tx = clamp(tx, lay.cornerLeft + 4 + labelW, lay.cornerRight - 4);
+            else
+                tx = clamp(
+                    tx,
+                    lay.cornerLeft + 4 + labelW / 2,
+                    lay.cornerRight - 4 - labelW / 2,
+                );
+        } else {
+            tx = lay.cx;
+        }
+        const ty =
+            lay.cornerBottom - lay.cornerTop > textSize * 2
+                ? clamp(
+                      clamped.y - sinA * 14,
+                      lay.cornerTop + textSize,
+                      lay.cornerBottom - textSize,
+                  )
+                : lay.cy;
+        draw.haloText(
+            ctx,
+            label,
+            tx,
+            ty,
+            textOpt("primary", textSize, fits ? align : "center", "normal"),
+        );
     }
 
-    // ------------------------------------------------------------------
+     
     // nav.dataBlock
-    // ------------------------------------------------------------------
+     
     function renderDataBlock(ctx, snap, tracks, frame, draw, cfg) {
         const lay = getLayout(frame, cfg, snap);
-        const ap = frame.aperture;
+        if (!lay.fixedVisible) return;
         const nav = snap.nav;
         const fp = snap.flightPlan;
 
@@ -317,8 +356,8 @@
         const lineH = lay.dense ? 9 : lay.compact ? 11 : 14;
         const marginX = lay.dense ? 4 : lay.compact ? 6 : 10;
         const marginBottom = lay.dense ? 4 : lay.compact ? 6 : 8;
-        const x = ap.x + ap.w - marginX;
-        const bottom = ap.y + ap.h - marginBottom;
+        const x = lay.cornerRight - marginX;
+        const bottom = lay.cornerBottom - marginBottom;
         const color = nav.valid || fp.activeValid ? "primary" : "muted";
         let row = 0;
         for (let i = 0; i < lineCount; i++) {
@@ -336,20 +375,23 @@
         }
     }
 
-    // ------------------------------------------------------------------
+     
     // nav.cdiAndBugs
-    // ------------------------------------------------------------------
+     
     function renderCdi(ctx, snap, tracks, frame, draw, cfg) {
         const nav = snap.nav;
         if (!nav || !nav.valid || !nav.hasCourse) return;
         if (nav.ils && cfg.showIlsScales !== false) return;
         const lay = getLayout(frame, cfg, snap);
-        const ap = frame.aperture;
+        if (!lay.fixedVisible) return;
         const cx = lay.cx;
-        let y = Math.min(lay.cy + ap.h * 0.22, ap.y + ap.h - (lay.compact ? 44 : 68));
-        if (y < ap.y + 40) y = ap.y + 40;
-        let halfW = lay.dense ? 32 : lay.compact ? 44 : Math.min(ap.w * 0.18, 72);
-        const maxHalf = Math.max(12, (ap.w - 24) / 2);
+        const yMin = lay.top + 40;
+        const yMax = lay.bottom - (lay.compact ? 44 : 68);
+        let y = lay.cy + lay.visH * 0.22;
+        if (yMax < yMin) y = lay.bottom - (lay.compact ? 16 : 20);
+        else y = clamp(y, yMin, yMax);
+        let halfW = lay.dense ? 32 : lay.compact ? 44 : Math.min(lay.visW * 0.18, 72);
+        const maxHalf = Math.max(12, (lay.visW - 24) / 2);
         if (halfW > maxHalf) halfW = maxHalf;
         const fullScale = nav.ils ? 2.5 : 10;
         const textSize = lay.dense ? 8 : lay.compact ? 9 : 10;
@@ -390,19 +432,19 @@
         );
     }
 
-    // ------------------------------------------------------------------
+     
     // nav.wind
-    // ------------------------------------------------------------------
+     
     function renderWind(ctx, snap, tracks, frame, draw, cfg) {
         const wind = snap.wind;
         if (!wind || !wind.valid) return;
         const lay = getLayout(frame, cfg, snap);
-        const ap = frame.aperture;
+        if (!lay.fixedVisible) return;
         const textSize = lay.dense ? 8 : lay.compact ? 9 : 10;
         const radius = lay.dense ? 9 : lay.compact ? 11 : 14;
         const margin = lay.dense ? 4 : lay.compact ? 6 : 10;
-        const x = ap.x + ap.w - margin - radius;
-        const y = ap.y + margin + radius + 2;
+        const x = lay.cornerRight - margin - radius;
+        const y = lay.cornerTop + margin + radius + 2;
         draw.circle(ctx, x, y, radius, lineOpt("muted", 1.0, true));
         const speed = finiteOr(wind.speedKnt, 0);
         if (speed < 0.5) {
@@ -421,23 +463,31 @@
         const label = lay.compact
             ? "W " + Math.round(speed) + "KT " + pad3(wind.directionDeg) + "°"
             : "WIND " + pad3(wind.directionDeg) + "° " + Math.round(speed) + " KT";
-        draw.haloText(
-            ctx,
+        const labelY = y + radius + 9;
+        const labelSize = fitTextSize(
             label,
-            ap.x + ap.w - margin,
-            y + radius + 9,
-            textOpt("secondary", textSize, "right", "normal"),
+            lay.cornerRight - lay.cornerLeft - margin * 2,
+            textSize,
         );
+        if (labelSize > 0 && labelY + labelSize * 0.5 <= lay.cornerBottom) {
+            draw.haloText(
+                ctx,
+                label,
+                lay.cornerRight - margin,
+                labelY,
+                textOpt("secondary", labelSize, "right", "normal"),
+            );
+        }
     }
 
-    // ------------------------------------------------------------------
+     
     // nav.autopilotFma
-    // ------------------------------------------------------------------
+     
     function renderAutopilotFma(ctx, snap, tracks, frame, draw, cfg) {
         const ap = snap.autopilot;
         if (!ap || !ap.available) return;
         const lay = getLayout(frame, cfg, snap);
-        const aperture = frame.aperture;
+        if (!lay.fixedVisible) return;
         const size = lay.dense ? 8 : lay.compact ? 9 : 10;
         const on = !!ap.on;
         let lat = "---";
@@ -460,8 +510,8 @@
         else if (Number.isFinite(ap.altitudeFt)) altText = "ALT " + Math.round(ap.altitudeFt);
 
         const margin = lay.dense ? 4 : lay.compact ? 6 : 10;
-        const x = aperture.x + margin;
-        const y = aperture.y + margin + size / 2;
+        const x = lay.cornerLeft + margin;
+        const y = lay.cornerTop + margin + size / 2;
         const color = on ? "primary" : "secondary";
         const maxW = lay.cx - lay.headingHalf - x;
         if (lay.dense || lay.compact) {
@@ -499,7 +549,6 @@
         group: "nav",
         order: 210,
         minDeclutter: "MEDIUM",
-        displayModes: MODES,
         isVisible: (cfg) => cfg.showNavWaypoint !== false,
         render: renderWaypointCue,
     });
@@ -508,7 +557,6 @@
         group: "nav",
         order: 220,
         minDeclutter: "MEDIUM",
-        displayModes: MODES,
         isVisible: (cfg, snap) =>
             cfg.showNavDataBlock !== false &&
             ((snap.flightPlan && (snap.flightPlan.activeValid || snap.flightPlan.hasPlan)) ||
@@ -520,7 +568,6 @@
         group: "nav",
         order: 230,
         minDeclutter: "MEDIUM",
-        displayModes: MODES,
         isVisible: (cfg) => cfg.showNavCdi !== false,
         render: renderCdi,
     });
@@ -529,7 +576,6 @@
         group: "nav",
         order: 240,
         minDeclutter: "MEDIUM",
-        displayModes: MODES,
         isVisible: (cfg) => cfg.showNavWind !== false,
         render: renderWind,
     });
@@ -538,7 +584,6 @@
         group: "nav",
         order: 250,
         minDeclutter: "MEDIUM",
-        displayModes: MODES,
         isVisible: (cfg, snap) =>
             cfg.showNavAutopilot !== false && !!(snap.caps && snap.caps.hasAutopilot),
         render: renderAutopilotFma,

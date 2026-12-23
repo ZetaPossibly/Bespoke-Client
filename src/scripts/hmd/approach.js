@@ -19,10 +19,18 @@
     const fillOpt = L.fillOpt;
     const getLayout = L.getLayout;
 
-    const MODES = ["FLIGHT", "NAV", "APPROACH", "CUSTOM"];
     const ILS_RANGE_M = 33000;
+    // Non-nearest runway outlines are drawn only within this range.
+    const RUNWAY_SECONDARY_RANGE_M = 20 * 1852;
+    const RUNWAY_LABEL_CAP = 8;
+    const runwayLabelBoxes = new Array(RUNWAY_LABEL_CAP * 4).fill(0);
     const LOC_FULL_SCALE_DEG = 2.5;
     const GS_FULL_SCALE_DEG = 0.6;
+    // Extra room in pixels around the aperture for clipped runway lines.
+    const CLIP_MARGIN = 16;
+    const clipState = { t0: 0, t1: 1 };
+    const clipA = { x: 0, y: 0 };
+    const clipB = { x: 0, y: 0 };
 
     const pointA = { x: NaN, y: NaN, inFront: false, inCanvas: false, inAperture: false };
     const pointB = { x: NaN, y: NaN, inFront: false, inCanvas: false, inAperture: false };
@@ -60,14 +68,12 @@
         }
     }
 
-    // ------------------------------------------------------------------
     // approach.ilsScales
-    // ------------------------------------------------------------------
     function renderIlsScales(ctx, snap, tracks, frame, draw, cfg) {
         const nav = snap.nav;
         if (!nav || !nav.ils) return;
         const lay = getLayout(frame, cfg, snap);
-        const ap = frame.aperture;
+        if (!lay.fixedVisible) return;
         const cx = lay.cx;
         const textSize = lay.dense ? 8 : lay.compact ? 9 : 10;
         const inRange =
@@ -83,12 +89,23 @@
             Number.isFinite(nav.courseDeviationDeg) &&
             Number.isFinite(nav.glideAngleDeviationDeg);
 
-        const locHalf = Math.min(lay.dense ? 30 : lay.compact ? 42 : Math.min(ap.w * 0.2, 80), Math.max(12, (ap.w - 28) / 2));
-        let yLoc = Math.min(lay.cy + ap.h * 0.22, ap.y + ap.h - (lay.compact ? 44 : 68));
-        if (yLoc < ap.y + 44) yLoc = ap.y + 44;
-        const gsHalf = Math.min(lay.compact ? 28 : 40, Math.max(12, ap.h * 0.13));
-        const xGs = Math.min(cx + locHalf + (lay.compact ? 22 : 34), ap.x + ap.w - 24);
-        const yGs = clamp(lay.cy - Math.min(ap.h * 0.02, 10), ap.y + gsHalf + 20, ap.y + ap.h - gsHalf - 24);
+        const locHalf = Math.min(
+            lay.dense ? 30 : lay.compact ? 42 : Math.min(lay.visW * 0.2, 80),
+            Math.max(12, (lay.visW - 28) / 2),
+        );
+        const yLow = lay.top + 44;
+        const yHigh = lay.bottom - (lay.compact ? 44 : 68);
+        let yLoc = lay.cy + lay.visH * 0.22;
+        if (yHigh < yLow) yLoc = lay.bottom - (lay.compact ? 16 : 20);
+        else yLoc = clamp(yLoc, yLow, yHigh);
+        const gsHalf = Math.min(lay.compact ? 28 : 40, Math.max(12, lay.visH * 0.13));
+        const xGs = Math.min(cx + locHalf + (lay.compact ? 22 : 34), lay.right - 24);
+        const gsLow = lay.top + gsHalf + 20;
+        const gsHigh = lay.bottom - gsHalf - 24;
+        const yGs =
+            gsHigh > gsLow
+                ? clamp(lay.cy - Math.min(lay.visH * 0.02, 10), gsLow, gsHigh)
+                : lay.cy;
 
         const locColor = valid ? "primary" : "muted";
         const gsColor = valid ? "primary" : "muted";
@@ -149,12 +166,12 @@
         }
     }
 
-    // ------------------------------------------------------------------
+     
     // approach.flightDirector
-    // ------------------------------------------------------------------
+     
     function renderFlightDirector(ctx, snap, tracks, frame, draw, cfg) {
         const lay = getLayout(frame, cfg, snap);
-        const ap = frame.aperture;
+        if (!lay.fixedVisible) return;
         const cx = lay.cx;
         const cy = lay.cy;
         const nav = snap.nav;
@@ -218,9 +235,9 @@
         }
 
         const hasGuidance = latValid || vertValid;
-        const maxShift = Math.min(ap.w, ap.h) * 0.18;
-        const barW = Math.min(ap.w * 0.12, 42);
-        const barH = Math.min(ap.h * 0.12, 36);
+        const maxShift = Math.min(lay.visW, lay.visH) * 0.18;
+        const barW = Math.min(lay.visW * 0.12, 42);
+        const barH = Math.min(lay.visH * 0.12, 36);
         if (latValid) {
             const shift = clamp((bankCmd / maxBank) * maxShift, -maxShift, maxShift);
             const bx = cx + shift;
@@ -235,10 +252,14 @@
         const size = lay.dense ? 8 : lay.compact ? 9 : 10;
         const text = "FD (COMP)";
         const halfW = text.length * size * 0.31;
-        let tx = cx + Math.min(ap.w * 0.14, 46);
-        if (tx + halfW > ap.x + ap.w - 6) tx = ap.x + ap.w - 6 - halfW;
-        let ty = cy - Math.min(ap.h * 0.15, 52);
-        if (ty - size / 2 < ap.y + 4) ty = ap.y + 4 + size / 2;
+        let tx = cx + Math.min(lay.visW * 0.14, 46);
+        const minTx = lay.left + 6 + halfW;
+        const maxTx = lay.right - 6 - halfW;
+        if (maxTx >= minTx) tx = clamp(tx, minTx, maxTx);
+        else tx = lay.cx;
+        let ty = cy - Math.min(lay.visH * 0.15, 52);
+        if (ty - size / 2 < lay.top + 4) ty = lay.top + 4 + size / 2;
+        if (ty + size / 2 > lay.bottom - 4) ty = Math.max(lay.top + 4 + size / 2, lay.bottom - 4 - size / 2);
         draw.haloText(
             ctx,
             text,
@@ -248,12 +269,48 @@
         );
     }
 
-    // ------------------------------------------------------------------
+     
     // approach.runwayOutline
-    // ------------------------------------------------------------------
+     
     function projectLla(frame, llaArray, out) {
         frame.projectWorld(llaArray, out);
         return out.inFront && Number.isFinite(out.x) && Number.isFinite(out.y);
+    }
+
+    function clipEdge(p, q) {
+        if (p === 0) return q >= 0;
+        const r = q / p;
+        if (p < 0) {
+            if (r > clipState.t1) return false;
+            if (r > clipState.t0) clipState.t0 = r;
+        } else {
+            if (r < clipState.t0) return false;
+            if (r < clipState.t1) clipState.t1 = r;
+        }
+        return true;
+    }
+
+    // Liang-Barsky clip. Near-plane clipping can put endpoints millions of pixels
+    // off-screen; dashed lines over that span stall the 2D canvas for seconds.
+    function clipSegmentToRect(x1, y1, x2, y2, minX, minY, maxX, maxY, outA, outB) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+        clipState.t0 = 0;
+        clipState.t1 = 1;
+        if (
+            !clipEdge(-dx, x1 - minX) ||
+            !clipEdge(dx, maxX - x1) ||
+            !clipEdge(-dy, y1 - minY) ||
+            !clipEdge(dy, maxY - y1)
+        ) {
+            return false;
+        }
+        outA.x = x1 + dx * clipState.t0;
+        outA.y = y1 + dy * clipState.t0;
+        outB.x = x1 + dx * clipState.t1;
+        outB.y = y1 + dy * clipState.t1;
+        return true;
     }
 
     function drawWorldSegment(ctx, frame, draw, aLla, bLla, opt, dashed) {
@@ -266,55 +323,123 @@
         ) {
             return false;
         }
+        const ap = frame.aperture;
+        if (
+            !clipSegmentToRect(
+                pointA.x,
+                pointA.y,
+                pointB.x,
+                pointB.y,
+                ap.x - CLIP_MARGIN,
+                ap.y - CLIP_MARGIN,
+                ap.x + ap.w + CLIP_MARGIN,
+                ap.y + ap.h + CLIP_MARGIN,
+                clipA,
+                clipB,
+            )
+        ) {
+            return false;
+        }
         if (dashed) {
-            draw.dashedLine(ctx, pointA.x, pointA.y, pointB.x, pointB.y, 7, 6, opt);
+            draw.dashedLine(ctx, clipA.x, clipA.y, clipB.x, clipB.y, 7, 6, opt);
         } else {
-            draw.line(ctx, pointA.x, pointA.y, pointB.x, pointB.y, opt);
+            draw.line(ctx, clipA.x, clipA.y, clipB.x, clipB.y, opt);
         }
         return true;
     }
 
     function renderRunwayOutline(ctx, snap, tracks, frame, draw, cfg) {
-        const rw = snap.runways && snap.runways.runway;
-        if (!rw || !rw.valid) return;
+        const runways = snap.runways;
+        if (!runways || !runways.count) return;
         const lay = getLayout(frame, cfg, snap);
+        const ap = frame.aperture;
+        const size = lay.dense ? 8 : lay.compact ? 9 : 10;
+        const labelOpt = textOpt("secondary", size, "center", "normal");
         const optEdge = lineOpt("primary", 1.1, true);
         const optThreshold = lineOpt("primary", 1.8, true);
         const optFar = lineOpt("secondary", 1.0, true);
         const optGround = lineOpt("secondary", 1.0, true);
         const optGs = lineOpt("secondary", 1.0, true);
+        const items = runways.items;
+        // items are sorted nearest first by data.js
+        let first = true;
+        let placedLabels = 0;
 
-        drawWorldSegment(ctx, frame, draw, rw.approachStart, rw.threshold1, optGround, true);
-        drawWorldSegment(ctx, frame, draw, rw.gsStart, rw.threshold1, optGs, true);
-        drawWorldSegment(ctx, frame, draw, rw.corner1L, rw.corner1R, optThreshold, false);
-        drawWorldSegment(ctx, frame, draw, rw.corner2L, rw.corner2R, optFar, false);
-        drawWorldSegment(ctx, frame, draw, rw.corner1L, rw.corner2L, optEdge, false);
-        drawWorldSegment(ctx, frame, draw, rw.corner1R, rw.corner2R, optEdge, false);
+        for (let i = 0; i < runways.count; i++) {
+            const rw = items[i];
+            if (!rw.valid) continue;
+            if (!first && rw.distanceM > RUNWAY_SECONDARY_RANGE_M) break;
 
-        if (projectLla(frame, rw.aiming, pointA)) {
-            draw.circle(ctx, pointA.x, pointA.y, lay.compact ? 2.5 : 3.5, lineOpt("secondary", 1.0, true));
-            draw.line(
-                ctx,
-                pointA.x - (lay.compact ? 4 : 6),
-                pointA.y,
-                pointA.x + (lay.compact ? 4 : 6),
-                pointA.y,
-                lineOpt("secondary", 1.0, true),
-            );
-        }
-        if (projectLla(frame, rw.threshold1, pointB)) {
-            const size = lay.dense ? 8 : lay.compact ? 9 : 10;
-            const label = "DB RWY" + (rw.icao ? " " + rw.icao : "");
-            const ap = frame.aperture;
-            const tx = clamp(pointB.x, ap.x + 4, ap.x + ap.w - 4);
-            const ty = clamp(pointB.y - 12, ap.y + 12, ap.y + ap.h - 8);
-            draw.haloText(ctx, label, tx, ty, textOpt("secondary", size, "center", "normal"));
+            drawWorldSegment(ctx, frame, draw, rw.approachStart, rw.threshold1, optGround, true);
+            drawWorldSegment(ctx, frame, draw, rw.gsStart, rw.threshold1, optGs, true);
+            drawWorldSegment(ctx, frame, draw, rw.corner1L, rw.corner1R, optThreshold, false);
+            drawWorldSegment(ctx, frame, draw, rw.corner2L, rw.corner2R, optFar, false);
+            drawWorldSegment(ctx, frame, draw, rw.corner1L, rw.corner2L, optEdge, false);
+            drawWorldSegment(ctx, frame, draw, rw.corner1R, rw.corner2R, optEdge, false);
+
+            if (
+                projectLla(frame, rw.aiming, pointA) &&
+                pointA.x >= ap.x - CLIP_MARGIN &&
+                pointA.x <= ap.x + ap.w + CLIP_MARGIN &&
+                pointA.y >= ap.y - CLIP_MARGIN &&
+                pointA.y <= ap.y + ap.h + CLIP_MARGIN
+            ) {
+                draw.circle(ctx, pointA.x, pointA.y, lay.compact ? 2.5 : 3.5, optFar);
+                draw.line(
+                    ctx,
+                    pointA.x - (lay.compact ? 4 : 6),
+                    pointA.y,
+                    pointA.x + (lay.compact ? 4 : 6),
+                    pointA.y,
+                    optFar,
+                );
+            }
+            if (projectLla(frame, rw.threshold1, pointB)) {
+                const inside =
+                    pointB.x >= ap.x + 4 &&
+                    pointB.x <= ap.x + ap.w - 4 &&
+                    pointB.y >= ap.y + 12 &&
+                    pointB.y <= ap.y + ap.h - 8;
+                if (inside || first) {
+                    const tx = clamp(pointB.x, ap.x + 4, ap.x + ap.w - 4);
+                    const ty = clamp(pointB.y - 12, ap.y + 12, ap.y + ap.h - 8);
+                    const halfW = rw.label.length * size * 0.31 + 4;
+                    const halfH = size * 0.5 + 2;
+                    let overlaps = false;
+                    if (!first) {
+                        for (let j = 0; j < placedLabels; j++) {
+                            const o = j * 4;
+                            if (
+                                Math.abs(tx - runwayLabelBoxes[o]) <
+                                    halfW + runwayLabelBoxes[o + 2] &&
+                                Math.abs(ty - runwayLabelBoxes[o + 1]) <
+                                    halfH + runwayLabelBoxes[o + 3]
+                            ) {
+                                overlaps = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!overlaps) {
+                        draw.haloText(ctx, rw.label, tx, ty, labelOpt);
+                        if (placedLabels < RUNWAY_LABEL_CAP) {
+                            const o = placedLabels * 4;
+                            runwayLabelBoxes[o] = tx;
+                            runwayLabelBoxes[o + 1] = ty;
+                            runwayLabelBoxes[o + 2] = halfW;
+                            runwayLabelBoxes[o + 3] = halfH;
+                            placedLabels++;
+                        }
+                    }
+                }
+            }
+            first = false;
         }
     }
 
-    // ------------------------------------------------------------------
+     
     // approach.nearbyAirports
-    // ------------------------------------------------------------------
+     
     function renderNearbyAirports(ctx, snap, tracks, frame, draw, cfg) {
         const airports = snap.airports;
         if (!airports || airports.count <= 0) return;
@@ -351,7 +476,6 @@
         group: "approach",
         order: 260,
         minDeclutter: "MEDIUM",
-        displayModes: MODES,
         isVisible: (cfg, snap) =>
             cfg.showIlsScales !== false && !!(snap.nav && snap.nav.ils),
         render: renderIlsScales,
@@ -361,7 +485,6 @@
         group: "approach",
         order: 270,
         minDeclutter: "MEDIUM",
-        displayModes: MODES,
         isVisible: (cfg) => cfg.showFlightDirector !== false,
         render: renderFlightDirector,
     });
@@ -370,10 +493,8 @@
         group: "approach",
         order: 280,
         minDeclutter: "MEDIUM",
-        displayModes: MODES,
         isVisible: (cfg, snap) =>
-            cfg.showRunwayOutline !== false &&
-            !!(snap.runways && snap.runways.runway && snap.runways.runway.valid),
+            cfg.showRunwayOutline !== false && !!(snap.runways && snap.runways.count > 0),
         render: renderRunwayOutline,
     });
     HMD.registerLayer({
@@ -381,7 +502,6 @@
         group: "approach",
         order: 290,
         minDeclutter: "FULL",
-        displayModes: MODES,
         isVisible: (cfg) => cfg.showNearbyAirports === true,
         render: renderNearbyAirports,
     });

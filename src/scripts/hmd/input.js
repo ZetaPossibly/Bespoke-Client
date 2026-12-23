@@ -7,8 +7,6 @@
 
     const SHORTCUT_BINDINGS = [
         { key: "toggleHmd", action: "toggleHmd" },
-        { key: "cycleDisplayMode", action: "cycleDisplayMode" },
-        { key: "designateNext", action: "designateNext" },
     ];
 
     function matchesShortcut(e, stored) {

@@ -13,10 +13,12 @@
 
     const GROUPS = [
         { id: "General", label: "General", open: true },
-        { id: "Display", label: "Display", open: true },
-        { id: "Core", label: "Core", open: true },
-        { id: "Nav", label: "Navigation", open: true },
-        { id: "Approach", label: "Approach", open: true },
+        { id: "Display", label: "Display", open: false },
+        { id: "Core", label: "Flight Instruments", open: false },
+        { id: "Readouts", label: "Readouts", open: false },
+        { id: "Warnings", label: "Warnings", open: false },
+        { id: "Nav", label: "Navigation", open: false },
+        { id: "Approach", label: "Approach", open: false },
         { id: "Shortcuts", label: "Shortcuts", open: false },
     ];
 
@@ -44,7 +46,7 @@
             key: "profile",
             type: "dropdown",
             buimType: "dropdown",
-            buimGroup: "Display",
+            buimGroup: "General",
             label: "Profile",
             options: HMD.getProfileOptions(),
             default: "military",
@@ -95,16 +97,6 @@
             options: { Day: "day", Night: "night", Auto: "auto" },
             default: "day",
             affectsProfile: false,
-        },
-        {
-            key: "displayMode",
-            type: "dropdown",
-            buimType: "dropdown",
-            buimGroup: "Display",
-            label: "Display Mode",
-            options: HMD.getDisplayModeOptions(),
-            default: "FLIGHT",
-            affectsProfile: true,
         },
         {
             key: "registrationMode",
@@ -198,29 +190,6 @@
             affectsProfile: false,
         },
         {
-            key: "altRef",
-            type: "dropdown",
-            buimType: "dropdown",
-            buimGroup: "Display",
-            label: "Altitude Reference",
-            options: { MSL: "msl", QNH: "qnh" },
-            default: "msl",
-            affectsProfile: true,
-        },
-        {
-            key: "aglThresholdFt",
-            type: "slider",
-            buimType: "slider",
-            buimGroup: "Display",
-            label: "AGL Box Threshold",
-            default: 2500,
-            min: 500,
-            max: 5000,
-            step: 100,
-            unit: " ft",
-            affectsProfile: false,
-        },
-        {
             key: "allowFollow",
             type: "checkbox",
             buimType: "checkbox",
@@ -248,12 +217,12 @@
             affectsProfile: false,
         },
         {
-            key: "calibration",
+            key: "showHorizon",
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Core",
-            label: "Calibration Overlay",
-            default: false,
+            label: "Horizon & Pitch Ladder",
+            default: true,
             affectsProfile: false,
         },
         {
@@ -275,15 +244,6 @@
             buimType: "checkbox",
             buimGroup: "Core",
             label: "Ghost Horizon",
-            default: true,
-            affectsProfile: false,
-        },
-        {
-            key: "showHorizon",
-            type: "checkbox",
-            buimType: "checkbox",
-            buimGroup: "Core",
-            label: "Horizon & Pitch Ladder",
             default: true,
             affectsProfile: false,
         },
@@ -315,15 +275,6 @@
             affectsProfile: true,
         },
         {
-            key: "showEnergyCaret",
-            type: "checkbox",
-            buimType: "checkbox",
-            buimGroup: "Core",
-            label: "Energy Caret",
-            default: true,
-            affectsProfile: true,
-        },
-        {
             key: "showHeading",
             type: "checkbox",
             buimType: "checkbox",
@@ -351,58 +302,27 @@
             affectsProfile: false,
         },
         {
-            key: "showVspeeds",
-            type: "checkbox",
-            buimType: "checkbox",
+            key: "altRef",
+            type: "dropdown",
+            buimType: "dropdown",
             buimGroup: "Core",
-            label: "V-Speed Limits",
-            default: false,
+            label: "Altitude Reference",
+            options: { MSL: "msl", QNH: "qnh" },
+            default: "msl",
             affectsProfile: true,
         },
         {
-            key: "showAoA",
-            type: "checkbox",
-            buimType: "checkbox",
+            key: "aglThresholdFt",
+            type: "slider",
+            buimType: "slider",
             buimGroup: "Core",
-            label: "Show AoA",
-            default: true,
-            affectsProfile: true,
-        },
-        {
-            key: "showG",
-            type: "checkbox",
-            buimType: "checkbox",
-            buimGroup: "Core",
-            label: "Show G",
-            default: true,
-            affectsProfile: true,
-        },
-        {
-            key: "showTurnRate",
-            type: "checkbox",
-            buimType: "checkbox",
-            buimGroup: "Core",
-            label: "Show Turn Rate",
-            default: true,
-            affectsProfile: true,
-        },
-        {
-            key: "showEngine",
-            type: "checkbox",
-            buimType: "checkbox",
-            buimGroup: "Core",
-            label: "Show RPM / N1",
-            default: false,
-            affectsProfile: true,
-        },
-        {
-            key: "showDrift",
-            type: "checkbox",
-            buimType: "checkbox",
-            buimGroup: "Core",
-            label: "Show Drift Vector",
-            default: false,
-            affectsProfile: true,
+            label: "AGL Box Threshold",
+            default: 2500,
+            min: 500,
+            max: 5000,
+            step: 100,
+            unit: " ft",
+            affectsProfile: false,
         },
         {
             key: "aglAlways",
@@ -414,13 +334,193 @@
             affectsProfile: true,
         },
         {
-            key: "showTorqueNote",
+            key: "showAoA",
             type: "checkbox",
             buimType: "checkbox",
-            buimGroup: "Core",
-            label: "Show TRQ N/A Note",
+            buimGroup: "Readouts",
+            label: "Show AoA",
+            default: true,
+            affectsProfile: true,
+        },
+        {
+            key: "showG",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Readouts",
+            label: "Show G",
+            default: true,
+            affectsProfile: true,
+        },
+        {
+            key: "showTurnRate",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Readouts",
+            label: "Show Turn Rate",
+            default: true,
+            affectsProfile: true,
+        },
+        {
+            key: "showEngine",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Readouts",
+            label: "Show RPM / N1",
             default: false,
             affectsProfile: true,
+        },
+        {
+            key: "showDrift",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Readouts",
+            label: "Show Drift Vector",
+            default: false,
+            affectsProfile: true,
+        },
+        {
+            key: "showWarnings",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "On-Screen Warnings",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnPullUp",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Pull Up",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnTerrainPullUp",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Terrain / Pull Up",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnTerrain",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Terrain",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnOverspeed",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Overspeed",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnSinkRate",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Sink Rate",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnDontSink",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Don't Sink",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnTooLowGear",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Too Low Gear",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnTooLowFlaps",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Too Low Flaps",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnTooLowTerrain",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Too Low Terrain",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnGlideslope",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Glideslope",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnBankAngle",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Bank Angle",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnTakeoffConfig",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Takeoff Config",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnCheckGear",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Check Gear",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnApDisconnect",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Autopilot Disconnect",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "warnCallout",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Warnings",
+            label: "Altitude Callouts",
+            default: true,
+            affectsProfile: false,
         },
         {
             key: "showNavWaypoint",
@@ -535,28 +635,71 @@
             default: "KeyI&,false&,false&,false&,false",
             affectsProfile: false,
         },
-        {
-            key: "cycleDisplayMode",
-            type: "shortcut",
-            buimType: "shortcut",
-            buimGroup: "Shortcuts",
-            label: "Cycle Display Mode",
-            default: "KeyL&,false&,false&,false&,false",
-            affectsProfile: false,
-        },
-        {
-            key: "designateNext",
-            type: "shortcut",
-            buimType: "shortcut",
-            buimGroup: "Shortcuts",
-            label: "Designate Next Track",
-            default: "KeyD&,false&,false&,false&,false",
-            affectsProfile: false,
-        },
     ];
 
     const schemaByKey = new Map();
     for (const def of SETTINGS_SCHEMA) schemaByKey.set(def.key, def);
+
+    function canReachDeclutter(cfg, rank) {
+        if (cfg.autoPhase) return true;
+        if (rank <= 0) return true;
+        if (rank === 1) return cfg.declutter === "MEDIUM" || cfg.declutter === "FULL";
+        return cfg.declutter === "FULL";
+    }
+
+    // Hide controls that cannot change the HMD in the current configuration.
+    function settingActive(def, cfg) {
+        const key = def.key;
+        if (key === "enabled" || key === "toggleHmd") return true;
+        if (cfg.enabled === false) return false;
+        if (key.indexOf("warn") === 0) return cfg.showWarnings !== false;
+        switch (key) {
+            case "visorShape":
+            case "visorFovDeg":
+            case "offsetX":
+            case "offsetY":
+                return cfg.registrationMode === "helmet";
+            case "hudFovDeg":
+                return cfg.registrationMode === "hud";
+            case "autoPhase":
+                return cfg.declutter !== "FULL";
+            case "ladderStep":
+            case "ghostHorizon":
+                return cfg.showHorizon !== false;
+            case "altRef":
+            case "aglAlways":
+                return cfg.showAltitude !== false;
+            case "aglThresholdFt":
+                return cfg.showAltitude !== false && cfg.aglAlways !== true;
+            case "showDrift":
+                return (
+                    cfg.showBoresight !== false ||
+                    cfg.showFpv !== false ||
+                    cfg.showSpeed !== false
+                );
+            case "showAoA":
+            case "showG":
+            case "showTurnRate":
+            case "showEngine":
+            case "showNavWaypoint":
+            case "showNavDataBlock":
+            case "showNavCdi":
+            case "showNavWind":
+            case "showNavAutopilot":
+            case "showIlsScales":
+            case "showFlightDirector":
+            case "showRunwayOutline":
+                return canReachDeclutter(cfg, 1);
+            case "windMode":
+                return cfg.showNavWind !== false && canReachDeclutter(cfg, 1);
+            case "showNearbyAirports":
+                return canReachDeclutter(cfg, 2);
+            case "nearbyAirportRangeNm":
+                return cfg.showNearbyAirports === true && canReachDeclutter(cfg, 2);
+            default:
+                return true;
+        }
+    }
 
     function normalizeHex(raw) {
         const match = /^#?([0-9a-f]{6})$/i.exec(String(raw ?? "").trim());
@@ -694,6 +837,7 @@
             this._customValues = {};
             this._listeners = new Map();
             this._groups = new Map();
+            this._rows = new Map();
             this._unsubs = [];
             this._attached = false;
             this._buildUi();
@@ -764,6 +908,18 @@
                     );
                     return false;
             }
+            const root =
+                typeof this.section.getElement === "function"
+                    ? this.section.getElement()
+                    : null;
+            const control = root
+                ? root.querySelector('[id="' + PREFIX + ":" + def.key + '"]')
+                : null;
+            const row =
+                control && typeof control.closest === "function"
+                    ? control.closest(".buim-row")
+                    : null;
+            this._rows.set(def.key, row);
             return true;
         }
 
@@ -882,6 +1038,7 @@
                 }
             }
             this.syncToBuim();
+            this._updateVisibility();
         }
 
         _subscribe(def) {
@@ -898,11 +1055,36 @@
                 this.section.set(def.key, this.cfg[def.key]);
                 if (this._attached) this._subscribe(def);
             }
+            this._updateVisibility();
         }
 
         syncToBuim() {
             for (const def of SETTINGS_SCHEMA)
                 this.section.set(def.key, this.cfg[def.key]);
+        }
+
+        _updateVisibility() {
+            const groupCounts = new Map();
+            for (const def of SETTINGS_SCHEMA) {
+                const active = settingActive(def, this.cfg);
+                const row = this._rows.get(def.key);
+                if (row) row.style.display = active ? "" : "none";
+                if (active) {
+                    groupCounts.set(
+                        def.buimGroup,
+                        (groupCounts.get(def.buimGroup) || 0) + 1,
+                    );
+                }
+            }
+            for (const [id, handle] of this._groups) {
+                const groupEl =
+                    typeof handle.getElement === "function"
+                        ? handle.getElement()
+                        : null;
+                if (!groupEl) continue;
+                groupEl.style.display =
+                    (groupCounts.get(id) || 0) > 0 ? "" : "none";
+            }
         }
 
         attach() {
@@ -952,6 +1134,7 @@
                     this._emit("profile", "custom");
                 }
             }
+            this._updateVisibility();
             this._emit(key, next);
             return next;
         }
@@ -962,6 +1145,7 @@
             }
             this._customValues = this._captureCustom();
             this.syncToBuim();
+            this._updateVisibility();
         }
 
         applyProfile(profileId) {
@@ -1002,6 +1186,7 @@
                 }
             }
             this.syncToBuim();
+            this._updateVisibility();
             for (const [key, value] of changed) this._emit(key, value);
             return this.cfg.profile;
         }

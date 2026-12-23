@@ -79,23 +79,42 @@
     for (let deg = -30; deg <= 30; deg += 5) PITCH_LABELS[deg] = String(deg);
     const BANK_TICKS = [-60, -45, -30, -20, -10, 10, 20, 30, 45, 60];
 
-    const VSPEED_DEFS = [
-        { key: "VS0", color: "danger" },
-        { key: "VS", color: "danger" },
-        { key: "VFE", color: "warning" },
-        { key: "VNO", color: "secondary" },
-        { key: "VNE", color: "danger" },
-    ];
-    const VSPEED_LABELS = { VS0: "VS0", VS: "VS", VFE: "VFE", VNO: "VNO", VNE: "VNE" };
-
     const WARNINGS = [
-        { flag: "stall", text: "STALL", color: "danger" },
-        { flag: "overspeed", text: "OVERSPEED", color: "warning" },
-        { flag: "terrainClosure", text: "TERRAIN / PULL UP", color: "danger" },
-        { flag: "checkGear", text: "CHECK GEAR", color: "warning" },
+        { flag: "pullUp", text: "PULL UP", color: "danger", cfgKey: "warnPullUp" },
+        { flag: "terrainPullUp", text: "TERRAIN / PULL UP", color: "danger", cfgKey: "warnTerrainPullUp" },
+        { flag: "terrain", text: "TERRAIN", color: "warning", cfgKey: "warnTerrain" },
+        { flag: "tooLowTerrain", text: "TOO LOW TERRAIN", color: "warning", cfgKey: "warnTooLowTerrain" },
+        { flag: "tooLowGear", text: "TOO LOW GEAR", color: "warning", cfgKey: "warnTooLowGear" },
+        { flag: "tooLowFlaps", text: "TOO LOW FLAPS", color: "warning", cfgKey: "warnTooLowFlaps" },
+        { flag: "dontSink", text: "DON'T SINK", color: "warning", cfgKey: "warnDontSink" },
+        { flag: "sinkRate", text: "SINK RATE", color: "warning", cfgKey: "warnSinkRate" },
+        { flag: "overspeed", text: "OVERSPEED", color: "warning", cfgKey: "warnOverspeed" },
+        { flag: "bankAngle", text: "BANK ANGLE", color: "warning", cfgKey: "warnBankAngle" },
+        { flag: "glideslope", text: "GLIDESLOPE", color: "warning", cfgKey: "warnGlideslope" },
+        { flag: "apDisconnect", text: "AP DISCONNECT", color: "warning", cfgKey: "warnApDisconnect" },
+        { flag: "callout", text: "CALLOUT", dynamicText: true, color: "warning", cfgKey: "warnCallout" },
+        { flag: "takeoffConfig", text: "TAKEOFF CONFIG", color: "warning", cfgKey: "warnTakeoffConfig" },
+        { flag: "checkGear", text: "CHECK GEAR", color: "warning", cfgKey: "warnCheckGear" },
     ];
 
-    const TEXT_TRQ_NA = "TRQ N/A";
+    function warningEnabled(def, cfg) {
+        if (!cfg) return true;
+        if (cfg.showWarnings === false) return false;
+        return !def.cfgKey || cfg[def.cfgKey] !== false;
+    }
+
+    function countWarnings(snap, cfg) {
+        const warnings = snap && snap.warnings;
+        if (!warnings) return 0;
+        let count = 0;
+        for (let i = 0; i < WARNINGS.length; i++) {
+            const def = WARNINGS[i];
+            if (warnings[def.flag] && warningEnabled(def, cfg)) count++;
+        }
+        return count;
+    }
+
+    const ACTIVE_WARNINGS = new Array(WARNINGS.length);
 
     const NAV_BUGS =
         HMD.navBugs ||
@@ -109,6 +128,8 @@
     const SHARED_LAYOUT = {};
     let layoutFrame = null;
     let layoutFrameId = -1;
+    // Inset of the largest axis-aligned rectangle inside a rounded corner/ellipse.
+    const CORNER_INSET = 1 - Math.SQRT1_2;
 
     function getLayout(frame, cfg, snap) {
         const ap = frame.aperture;
@@ -116,40 +137,146 @@
         layoutFrame = frame;
         layoutFrameId = frame.frameId;
         const lay = SHARED_LAYOUT;
-        const dense = ap.w < 250;
-        const compact = ap.w < 520 || ap.h < 380;
+        const canvasW =
+            Number.isFinite(frame.canvasW) && frame.canvasW > 0
+                ? frame.canvasW
+                : ap.x + ap.w;
+        const canvasH =
+            Number.isFinite(frame.canvasH) && frame.canvasH > 0
+                ? frame.canvasH
+                : ap.y + ap.h;
+        const apRight = ap.x + ap.w;
+        const apBottom = ap.y + ap.h;
+        // Visible part of the aperture on the canvas; sizes and centering use it.
+        let left = Math.max(ap.x, 0);
+        let right = Math.min(apRight, canvasW);
+        let top = Math.max(ap.y, 0);
+        let bottom = Math.min(apBottom, canvasH);
+        if (right < left) {
+            const midX = (left + right) / 2;
+            left = midX;
+            right = midX;
+        }
+        if (bottom < top) {
+            const midY = (top + bottom) / 2;
+            top = midY;
+            bottom = midY;
+        }
+        // Corner-pinned items need clearance from rounded corners / the ellipse.
+        let insetX = 0;
+        let insetY = 0;
+        if (ap.shape === "roundRect") {
+            const r = Math.max(
+                0,
+                Math.min(
+                    finiteOr(ap.cornerRadius, Math.min(ap.w, ap.h) * 0.18),
+                    ap.w / 2,
+                    ap.h / 2,
+                ),
+            );
+            insetX = r * CORNER_INSET;
+            insetY = insetX;
+        } else if (ap.shape === "circle") {
+            const r = Math.max(0, Math.min(ap.radiusX, ap.radiusY));
+            insetX = r * CORNER_INSET;
+            insetY = insetX;
+        }
+        let cornerLeft = Math.max(ap.x + insetX, 0);
+        let cornerRight = Math.min(apRight - insetX, canvasW);
+        let cornerTop = Math.max(ap.y + insetY, 0);
+        let cornerBottom = Math.min(apBottom - insetY, canvasH);
+        if (cornerRight < cornerLeft) {
+            const midX = (cornerLeft + cornerRight) / 2;
+            cornerLeft = midX;
+            cornerRight = midX;
+        }
+        if (cornerBottom < cornerTop) {
+            const midY = (cornerTop + cornerBottom) / 2;
+            cornerTop = midY;
+            cornerBottom = midY;
+        }
+        const visW = Math.max(0, right - left);
+        const visH = Math.max(0, bottom - top);
+        const dense = visW < 250;
+        const compact = visW < 520 || visH < 380;
         const hud = frame.mode === "hud";
-        lay.cx = ap.cx;
-        lay.cy = ap.cy;
-        lay.apLeft = ap.x;
-        lay.apRight = ap.x + ap.w;
-        lay.apTop = ap.y;
-        lay.apBottom = ap.y + ap.h;
+        const monitor = frame.mode === "monitor";
+        lay.cx = (left + right) / 2;
+        lay.cy = (top + bottom) / 2;
+        lay.left = left;
+        lay.right = right;
+        lay.top = top;
+        lay.bottom = bottom;
+        lay.cornerLeft = cornerLeft;
+        lay.cornerRight = cornerRight;
+        lay.cornerTop = cornerTop;
+        lay.cornerBottom = cornerBottom;
+        lay.visW = visW;
+        lay.visH = visH;
         lay.compact = compact;
         lay.dense = dense;
-        lay.tapeOffset = hud ? Math.min(ap.w * 0.33, 430) : Math.min(ap.w * 0.35, 400);
-        lay.tapeXLeft = ap.cx - lay.tapeOffset;
-        lay.tapeXRight = ap.cx + lay.tapeOffset;
+        const cornerHalfW = Math.max(0, Math.min(lay.cx - cornerLeft, cornerRight - lay.cx));
+        const cornerHalfH = Math.max(0, Math.min(lay.cy - cornerTop, cornerBottom - lay.cy));
         lay.spdHalf = dense ? 34 : compact ? 40 : 58;
         lay.altHalf = dense ? 42 : compact ? 44 : 62;
-        lay.headingHalf = hud ? Math.min(ap.w * 0.26, 340) : Math.min(ap.w * 0.30, 220);
-        lay.headingY = ap.y + (dense ? 7 : compact ? 8 : 10);
+        const maxTapeHalf = Math.max(6, Math.min(visH * 0.5 - 2, cornerHalfH - 2));
+        if (lay.spdHalf > maxTapeHalf) lay.spdHalf = maxTapeHalf;
+        if (lay.altHalf > maxTapeHalf) lay.altHalf = maxTapeHalf;
+        lay.tapeOffset = hud ? Math.min(visW * 0.33, 430) : Math.min(visW * 0.35, 400);
+        const tapeReach = dense ? 36 : compact ? 40 : 44;
+        const maxTapeOffset = Math.max(0, Math.min(visW * 0.5, cornerHalfW) - tapeReach);
+        if (lay.tapeOffset > maxTapeOffset) lay.tapeOffset = maxTapeOffset;
+        lay.tapeXLeft = lay.cx - lay.tapeOffset;
+        lay.tapeXRight = lay.cx + lay.tapeOffset;
+        lay.headingHalf = hud ? Math.min(visW * 0.26, 340) : Math.min(visW * 0.30, 220);
+        if (lay.headingHalf > cornerHalfW) lay.headingHalf = Math.max(0, cornerHalfW);
         lay.headingReadoutOffset = dense ? 9 : compact ? 12 : 14;
         lay.headingReadoutW = dense ? 40 : compact ? 48 : 56;
         lay.headingReadoutH = dense ? 16 : compact ? 20 : 22;
         lay.boxHalfH = dense ? 8 : compact ? 11 : 13;
-        const headingBottom = lay.headingY + lay.headingReadoutOffset + lay.headingReadoutH / 2;
-        lay.bankR = dense ? 18 : Math.max(28, Math.min(ap.w, ap.h) * 0.16);
-        lay.bankCy = headingBottom + (dense ? 4 : compact ? 7 : 9) + lay.bankR;
+        // Circle visors narrow near the top edge; move the top row below the arc.
+        const topBase = ap.shape === "circle" ? cornerTop : top;
+        const headingBaseY = topBase + (dense ? 8 : compact ? 8 : 10);
+        const bankGap = dense ? 4 : compact ? 7 : 9;
+        lay.bankR = dense ? 18 : Math.max(28, Math.min(visW, visH) * 0.16);
+        if (lay.bankR > cornerHalfH) lay.bankR = Math.max(8, cornerHalfH);
+        let topPad = monitor ? Math.min(visH * 0.09, 90) : 0;
+        const warnBottom = lay.cy - (dense ? 11 : 14);
+        if (topPad > 0) {
+            const headingBottomBase =
+                headingBaseY + lay.headingReadoutOffset + lay.headingReadoutH / 2;
+            const zoneTopBase = headingBottomBase + bankGap + lay.bankR * 0.5;
+            const count = countWarnings(snap, cfg);
+            const gap = dense ? 3 : 4;
+            const minZoneH =
+                count === 0 ? 0 : count > 1 ? count * 10 + (count - 1) * gap : 12;
+            const maxPad = warnBottom - zoneTopBase - minZoneH;
+            if (topPad > maxPad) topPad = Math.max(0, maxPad);
+        }
+        lay.headingY = headingBaseY + topPad;
+        lay.bankCy =
+            lay.headingY + lay.headingReadoutOffset + lay.headingReadoutH / 2 + bankGap + lay.bankR;
+        lay.warnTop = lay.bankCy - lay.bankR * 0.5;
+        lay.warnBottom = warnBottom;
         lay.infoLineH = dense ? 9 : compact ? 11 : 14;
         lay.infoFont = dense ? 8 : compact ? 9 : 11;
         lay.leftBoxLeft = lay.tapeXLeft + (compact ? 4 : 5);
         lay.rightBoxRight = lay.tapeXRight - (compact ? 4 : 5);
-        lay.infoY0 = ap.cy + lay.boxHalfH + (dense ? 4 : compact ? 6 : 10) + lay.infoLineH / 2;
+        lay.infoY0 = lay.cy + lay.boxHalfH + (dense ? 4 : compact ? 6 : 10) + lay.infoLineH / 2;
         const showSpeed = !cfg || cfg.showSpeed !== false;
         lay.aeroY = lay.infoY0 + (showSpeed ? 2 * lay.infoLineH : 0);
         lay.aeroBaseX = lay.leftBoxLeft;
+        // A partial visor sliver too small for the fixed layout stays empty.
+        lay.fixedVisible =
+            visW >= 100 && visH >= 70 && cornerHalfW >= 40 && cornerHalfH >= 30;
         return lay;
+    }
+
+    function fitTextSize(text, maxW, baseSize) {
+        if (!(maxW > 0) || !text) return 0;
+        // Rendered fonts are clamped to 8 px minimum; smaller fits cannot draw.
+        const size = Math.min(baseSize, Math.floor(maxW / (text.length * 0.62)));
+        return size >= 8 ? size : 0;
     }
 
     function shouldShowAglBox(cfg, snap) {
@@ -166,9 +293,9 @@
         return maxX >= ap.x && minX <= ap.x + ap.w && maxY >= ap.y && minY <= ap.y + ap.h;
     }
 
-    // ------------------------------------------------------------------
+     
     // core.horizonAndLadder
-    // ------------------------------------------------------------------
+     
     const hzOut = { x: 0, y: 0, inFront: false, inCanvas: false, inAperture: false };
     const hzPrev = { x: 0, y: 0 };
 
@@ -327,13 +454,14 @@
         }
     }
 
-    // ------------------------------------------------------------------
+     
     // core.bankAndSlip
-    // ------------------------------------------------------------------
+     
     const bankMarker = { x: 0, y: 0 };
 
     function renderBank(ctx, snap, tracks, frame, draw, cfg) {
         const lay = getLayout(frame, cfg, snap);
+        if (!lay.fixedVisible) return;
         const cx = lay.cx;
         const cy = lay.bankCy;
         const R = lay.bankR;
@@ -387,9 +515,9 @@
         draw.circle(ctx, bankMarker.x, bankMarker.y, lay.dense ? 2 : lay.compact ? 2.4 : 2.8, fillOpt("primary"));
     }
 
-    // ------------------------------------------------------------------
+     
     // core.boresightAndFpv
-    // ------------------------------------------------------------------
+     
     const fpvPoint = { x: 0, y: 0, inFront: false, inCanvas: false, inAperture: false };
 
     function renderBoresightFpv(ctx, snap, tracks, frame, draw, cfg) {
@@ -447,23 +575,6 @@
             }
         }
 
-        if (cfg.showEnergyCaret && air.accValid) {
-            const accFwd = finiteOr(air.accFwd, 0);
-            if (Math.abs(accFwd) > 0.4) {
-                const caretX = (fpvVisible ? fpvX : anchorX) + 30;
-                const caretY = fpvVisible ? fpvY : anchorY;
-                const up = accFwd > 0;
-                draw.chevron(
-                    ctx,
-                    caretX,
-                    caretY,
-                    lay.compact ? 5 : 6,
-                    up ? -Math.PI / 2 : Math.PI / 2,
-                    up ? lineOpt("primary", 1.4, true) : lineOpt("warning", 1.4, true),
-                );
-            }
-        }
-
         if (cfg.showDrift && air.groundSpeedKnt > 0.5) {
             const gs = air.groundSpeedKnt;
             const heading = finiteOr(snap.attitude.heading360, 0);
@@ -490,9 +601,9 @@
         }
     }
 
-    // ------------------------------------------------------------------
+     
     // core.headingTape
-    // ------------------------------------------------------------------
+     
     const hdgSpec = {
         centerX: 0,
         y: 0,
@@ -515,6 +626,7 @@
     function renderHeading(ctx, snap, tracks, frame, draw, cfg) {
         if (cfg.showHeading === false) return;
         const lay = getLayout(frame, cfg, snap);
+        if (!lay.fixedVisible) return;
         const value = finiteOr(snap.attitude.heading360, 0);
         hdgSpec.centerX = lay.cx;
         hdgSpec.y = lay.headingY;
@@ -550,9 +662,9 @@
         }
     }
 
-    // ------------------------------------------------------------------
+     
     // core.airspeedTape
-    // ------------------------------------------------------------------
+     
     const spdSpec = {
         spineX: 0,
         centerY: 0,
@@ -580,6 +692,7 @@
     function renderAirspeed(ctx, snap, tracks, frame, draw, cfg) {
         if (cfg.showSpeed === false) return;
         const lay = getLayout(frame, cfg, snap);
+        if (!lay.fixedVisible) return;
         const air = snap.air;
         const kias = clamp(finiteOr(air.kias, 0), 0, 2000);
         spdSpec.spineX = lay.tapeXLeft;
@@ -606,55 +719,44 @@
         spdSpec.bugColor = "primary";
         draw.verticalTape(ctx, spdSpec);
 
-        const decl =
-            typeof HMD.resolveEffectiveDeclutter === "function"
-                ? HMD.resolveEffectiveDeclutter(cfg, snap)
-                : cfg.declutter || "FULL";
-        if (cfg.showVspeeds && snap.caps && snap.caps.hasVSpeeds && decl !== "MINIMAL") {
-            const vspeeds = air.vspeeds;
-            const markLen = lay.compact ? 10 : 14;
-            for (let i = 0; i < VSPEED_DEFS.length; i++) {
-                const def = VSPEED_DEFS[i];
-                const v = finiteOr(vspeeds[def.key], NaN);
-                if (!Number.isFinite(v) || v <= 0) continue;
-                const y = lay.cy - (v - kias) * 4;
-                if (y < lay.cy - lay.spdHalf || y > lay.cy + lay.spdHalf) continue;
-                draw.line(
-                    ctx,
-                    lay.tapeXLeft,
-                    y,
-                    lay.tapeXLeft - markLen,
-                    y,
-                    lineOpt(def.color, 1.75, true),
-                );
-                draw.haloText(
-                    ctx,
-                    VSPEED_LABELS[def.key],
-                    lay.tapeXLeft - markLen - 3,
-                    y,
-                    textOpt(def.color, lay.compact ? 8 : 9, "right", "normal"),
-                );
-            }
-        }
-
         const mach = finiteOr(air.mach, 0);
         const ktas = finiteOr(air.ktas, 0);
         const gs = finiteOr(air.groundSpeedKnt, 0);
+        const infoMaxW = Math.max(0, lay.right - lay.leftBoxLeft);
         let line1 = "M " + mach.toFixed(2);
         if (cfg.showDrift) {
             const heading = finiteOr(snap.attitude.heading360, 0);
             const track = finiteOr(air.groundTrack, heading);
-            line1 += "  DRIFT " + Math.round(wrap180(track - heading)) + "°";
+            const driftLine = line1 + "  DRIFT " + Math.round(wrap180(track - heading)) + "°";
+            if (fitTextSize(driftLine, infoMaxW, lay.infoFont) > 0) line1 = driftLine;
         }
         const line2 = "GS " + Math.round(gs) + "  TAS " + Math.round(ktas);
-        const infoOpt = textOpt("primary", lay.infoFont, "left", "normal");
-        draw.haloText(ctx, line1, lay.leftBoxLeft, lay.infoY0, infoOpt);
-        draw.haloText(ctx, line2, lay.leftBoxLeft, lay.infoY0 + lay.infoLineH, infoOpt);
+        const line1Size = fitTextSize(line1, infoMaxW, lay.infoFont);
+        const line2Size = fitTextSize(line2, infoMaxW, lay.infoFont);
+        const line2Y = lay.infoY0 + lay.infoLineH;
+        if (line1Size > 0 && lay.infoY0 + line1Size * 0.5 <= lay.bottom - 2) {
+            draw.haloText(
+                ctx,
+                line1,
+                lay.leftBoxLeft,
+                lay.infoY0,
+                textOpt("primary", line1Size, "left", "normal"),
+            );
+        }
+        if (line2Size > 0 && line2Y + line2Size * 0.5 <= lay.bottom - 2) {
+            draw.haloText(
+                ctx,
+                line2,
+                lay.leftBoxLeft,
+                line2Y,
+                textOpt("primary", line2Size, "left", "normal"),
+            );
+        }
     }
 
-    // ------------------------------------------------------------------
+     
     // core.altitudeTape
-    // ------------------------------------------------------------------
+     
     const altSpec = {
         spineX: 0,
         centerY: 0,
@@ -683,6 +785,7 @@
     function renderAltitude(ctx, snap, tracks, frame, draw, cfg) {
         if (cfg.showAltitude === false) return;
         const lay = getLayout(frame, cfg, snap);
+        if (!lay.fixedVisible) return;
         const alt = snap.alt;
         const useQnh = cfg.altRef === "qnh";
         const value = finiteOr(useQnh ? alt.qnhFt : alt.mslFt, 0);
@@ -712,87 +815,121 @@
         const vs = finiteOr(alt.verticalSpeedFpm, 0);
         const vsiColor = Math.abs(vs) > 2000 ? "warning" : "primary";
         const vsiText = "VS " + (vs >= 0 ? "+" : "") + Math.round(vs);
-        const rightOpt = textOpt(vsiColor, lay.infoFont, "right", "normal");
-        draw.haloText(ctx, vsiText, lay.rightBoxRight, lay.infoY0, rightOpt);
+        const rightMaxW = lay.rightBoxRight - lay.left;
+        const vsiSize = fitTextSize(vsiText, rightMaxW, lay.infoFont);
+        if (vsiSize > 0 && lay.infoY0 + vsiSize * 0.5 <= lay.bottom - 2) {
+            draw.haloText(
+                ctx,
+                vsiText,
+                lay.rightBoxRight,
+                lay.infoY0,
+                textOpt(vsiColor, vsiSize, "right", "normal"),
+            );
+        }
 
         if (shouldShowAglBox(cfg, snap)) {
             const agl = finiteOr(alt.haglFt, 0);
             const low = agl < 500 || finiteOr(alt.groundClosureFpm, 0) < -1000;
             const aglColor = low ? "warning" : "primary";
-            draw.haloText(
-                ctx,
-                "R " + Math.round(agl),
-                lay.rightBoxRight,
-                lay.infoY0 + lay.infoLineH,
-                textOpt(aglColor, lay.infoFont, "right", "normal"),
-            );
+            const aglText = "R " + Math.round(agl);
+            const aglSize = fitTextSize(aglText, rightMaxW, lay.infoFont);
+            const aglY = lay.infoY0 + lay.infoLineH;
+            if (aglSize > 0 && aglY + aglSize * 0.5 <= lay.bottom - 2) {
+                draw.haloText(
+                    ctx,
+                    aglText,
+                    lay.rightBoxRight,
+                    aglY,
+                    textOpt(aglColor, aglSize, "right", "normal"),
+                );
+            }
         }
     }
 
-    // ------------------------------------------------------------------
+     
     // core.aeroAndEngine
-    // ------------------------------------------------------------------
+     
     function renderAeroEngine(ctx, snap, tracks, frame, draw, cfg) {
         const lay = getLayout(frame, cfg, snap);
+        if (!lay.fixedVisible) return;
         const air = snap.air;
         const size = lay.infoFont;
         const step = lay.infoLineH;
         const x = lay.aeroBaseX;
-        const maxY = lay.apBottom - Math.max(4, size * 0.6);
-        const optPrimary = textOpt("primary", size, "left", "normal");
-        const optSecondary = textOpt("secondary", size, "left", "normal");
+        const maxY = lay.bottom - Math.max(4, size * 0.6);
+        const maxTextW = lay.right - x;
         let y = lay.aeroY;
 
         if (cfg.showAoA && y <= maxY) {
-            draw.haloText(ctx, "AOA " + finiteOr(air.aoa, 0).toFixed(1) + "°", x, y, optPrimary);
-            y += step;
+            const text = "AOA " + finiteOr(air.aoa, 0).toFixed(1) + "°";
+            const fit = fitTextSize(text, maxTextW, size);
+            if (fit > 0) {
+                draw.haloText(ctx, text, x, y, textOpt("primary", fit, "left", "normal"));
+                y += step;
+            }
         }
         if (cfg.showG && y <= maxY) {
-            draw.haloText(ctx, "G " + finiteOr(air.loadFactor, 0).toFixed(1), x, y, optPrimary);
-            y += step;
+            const text = "G " + finiteOr(air.loadFactor, 0).toFixed(1);
+            const fit = fitTextSize(text, maxTextW, size);
+            if (fit > 0) {
+                draw.haloText(ctx, text, x, y, textOpt("primary", fit, "left", "normal"));
+                y += step;
+            }
         }
         if (cfg.showTurnRate && y <= maxY) {
-            draw.haloText(ctx, "TRN " + finiteOr(air.turnRateDegSec, 0).toFixed(1) + "°/s", x, y, optSecondary);
-            y += step;
+            const text = "TRN " + finiteOr(air.turnRateDegSec, 0).toFixed(1) + "°/s";
+            const fit = fitTextSize(text, maxTextW, size);
+            if (fit > 0) {
+                draw.haloText(ctx, text, x, y, textOpt("secondary", fit, "left", "normal"));
+                y += step;
+            }
         }
 
         const engines = snap.engines;
-        if (cfg.showEngine && engines && (engines.available || cfg.showTorqueNote) && y <= maxY) {
-            let text = "";
-            if (engines.available) {
-                text = "RPM " + Math.round(finiteOr(engines.rpm, 0));
-                if (engines.n1Valid) text += "  N1 " + Math.round(finiteOr(engines.n1Pct, 0)) + "%";
-            }
-            if (cfg.showTorqueNote) {
-                if (text.length > 0) text += "  " + TEXT_TRQ_NA;
-                else text = TEXT_TRQ_NA;
-            }
-            if (text.length > 0) {
-                draw.haloText(ctx, text, x, y, optSecondary);
+        if (cfg.showEngine && engines && engines.available && y <= maxY) {
+            let text = "RPM " + Math.round(finiteOr(engines.rpm, 0));
+            if (engines.n1Valid) text += "  N1 " + Math.round(finiteOr(engines.n1Pct, 0)) + "%";
+            const fit = fitTextSize(text, maxTextW, size);
+            if (fit > 0) {
+                draw.haloText(ctx, text, x, y, textOpt("secondary", fit, "left", "normal"));
             }
         }
     }
 
-    // ------------------------------------------------------------------
+     
     // core.warnings
-    // ------------------------------------------------------------------
+     
     function renderWarnings(ctx, snap, tracks, frame, draw, cfg) {
         const lay = getLayout(frame, cfg, snap);
+        if (!lay.fixedVisible) return;
         const warnings = snap.warnings;
         if (!warnings) return;
-        let count = 0;
+        let activeCount = 0;
         for (let i = 0; i < WARNINGS.length; i++) {
-            if (warnings[WARNINGS[i].flag]) count++;
+            const def = WARNINGS[i];
+            if (warnings[def.flag] && warningEnabled(def, cfg)) {
+                ACTIVE_WARNINGS[activeCount] = def;
+                activeCount++;
+            }
         }
-        if (count === 0) return;
+        if (activeCount === 0) return;
         const size =
-            count > 1
+            activeCount > 1
                 ? lay.dense ? 8 : lay.compact ? 9 : 11
                 : lay.dense ? 9 : lay.compact ? 11 : 13;
         const gap = lay.dense ? 3 : 4;
-        const zoneTop = lay.bankCy - lay.bankR * 0.5;
-        const zoneBottom = lay.cy - (lay.dense ? 11 : 14);
+        const zoneTop = lay.warnTop;
+        const zoneBottom = lay.warnBottom;
         const zoneH = zoneBottom - zoneTop;
+        // Drop the lowest-priority boxes when the warning zone is too short.
+        let count = activeCount;
+        if (zoneH <= 0) {
+            count = 1;
+        } else {
+            const minBoxH = size + 5;
+            const maxCount = Math.max(1, Math.floor((zoneH + gap) / (minBoxH + gap)));
+            if (count > maxCount) count = maxCount;
+        }
         let boxH = size + (count > 1 ? 7 : 10);
         if (count > 1 && zoneH > 0) {
             const fitH = (zoneH - (count - 1) * gap) / count;
@@ -801,15 +938,15 @@
         const step = boxH + gap;
         const total = count * boxH + (count - 1) * gap;
         let y = zoneH > total ? zoneTop + (zoneH - total) / 2 : zoneTop;
-        for (let i = 0; i < WARNINGS.length; i++) {
-            const def = WARNINGS[i];
-            if (!warnings[def.flag]) continue;
-            const w = Math.max(64, Math.ceil(def.text.length * size * 0.62 + 16));
+        for (let i = 0; i < count; i++) {
+            const def = ACTIVE_WARNINGS[i];
+            const text = def.dynamicText && warnings.calloutText ? warnings.calloutText : def.text;
+            const w = Math.max(64, Math.ceil(text.length * size * 0.62 + 16));
             const x = lay.cx - w / 2;
             draw.panel(ctx, x, y, w, boxH, panelOpt(def.color));
             draw.haloText(
                 ctx,
-                def.text,
+                text,
                 lay.cx,
                 y + boxH / 2,
                 textOpt(def.color, size, "center", "bold"),
@@ -818,9 +955,9 @@
         }
     }
 
-    // ------------------------------------------------------------------
+     
     // LayerRegistry + core registration
-    // ------------------------------------------------------------------
+     
     class LayerRegistry {
         constructor() {
             this.layers = [];
@@ -844,7 +981,6 @@
                 group: def.group || "core",
                 order: finiteOr(def.order, 0),
                 minDeclutter: def.minDeclutter || "MINIMAL",
-                displayModes: def.displayModes || null,
                 isVisible: typeof def.isVisible === "function" ? def.isVisible : null,
                 render: def.render,
                 _index: this._nextIndex++,
@@ -884,7 +1020,6 @@
             const threshold = Object.prototype.hasOwnProperty.call(DECLUTTER_RANK, declutter)
                 ? DECLUTTER_RANK[declutter]
                 : 2;
-            const displayMode = (cfg && cfg.displayMode) || "FLIGHT";
             if (typeof HMD.updateNavBugs === "function") {
                 try {
                     HMD.updateNavBugs(snap, cfg);
@@ -902,7 +1037,6 @@
                 if (layer._suspended) continue;
                 if (groups && groups.indexOf(layer.group) < 0) continue;
                 if (excluded && excluded.indexOf(layer.group) >= 0) continue;
-                if (layer.displayModes && layer.displayModes.indexOf(displayMode) < 0) continue;
                 if (layer.minDeclutter !== "ALWAYS") {
                     const need = Object.prototype.hasOwnProperty.call(DECLUTTER_RANK, layer.minDeclutter)
                         ? DECLUTTER_RANK[layer.minDeclutter]
@@ -955,6 +1089,7 @@
         clamp: clamp,
         finiteOr: finiteOr,
         wrap180: wrap180,
+        fitTextSize: fitTextSize,
     };
 
     HMD.registerLayer({
@@ -1018,7 +1153,7 @@
         group: "core",
         order: 200,
         minDeclutter: "ALWAYS",
-        isVisible: () => true,
+        isVisible: (cfg) => cfg.showWarnings !== false,
         render: renderWarnings,
     });
 })();

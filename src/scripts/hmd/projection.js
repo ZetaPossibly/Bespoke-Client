@@ -704,7 +704,15 @@
                     radiusX: w / 2,
                     radiusY: h / 2,
                 });
-                apertureVisible = w > 0 && h > 0 && canvasW > 0 && canvasH > 0;
+                apertureVisible =
+                    w > 0 &&
+                    h > 0 &&
+                    canvasW > 0 &&
+                    canvasH > 0 &&
+                    cx + w / 2 > 0 &&
+                    cx - w / 2 < canvasW &&
+                    cy + h / 2 > 0 &&
+                    cy - h / 2 < canvasH;
             } else {
                 const hudDeg = clamp(finiteOr(safeCfg.hudFovDeg, 40), 20, 80);
                 const base = hudDeg * pxPerDeg;

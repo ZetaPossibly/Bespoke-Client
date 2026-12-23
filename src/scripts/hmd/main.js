@@ -10,9 +10,6 @@
     const CANVAS_ID = "hmd-overlay-canvas";
     const SCENE_WATCH_INTERVAL_MS = 250;
 
-    const MAGENTA = "#ff00ff";
-    const CYAN = "#00ffff";
-
     let section = null;
     let store = null;
     let input = null;
@@ -34,135 +31,6 @@
     let lastDpr = 0;
     let lastWidth = 0;
     let lastHeight = 0;
-
-    let scratchFrame = null;
-    let noseDir = null;
-    let addend = null;
-    const projected = { x: NaN, y: NaN, inFront: false };
-
-    function setupScratch() {
-        const Cesium = window.Cesium;
-        if (!Cesium) return;
-        scratchFrame = {
-            matrix: new Cesium.Matrix4(),
-            east: new Cesium.Cartesian3(),
-            north: new Cesium.Cartesian3(),
-            up: new Cesium.Cartesian3(),
-        };
-        noseDir = new Cesium.Cartesian3();
-        addend = new Cesium.Cartesian3();
-    }
-
-    function drawPlus(context, x, y, half, color, width) {
-        context.save();
-        context.strokeStyle = color;
-        context.lineWidth = width;
-        context.lineCap = "butt";
-        context.beginPath();
-        context.moveTo(x - half, y);
-        context.lineTo(x + half, y);
-        context.moveTo(x, y - half);
-        context.lineTo(x, y + half);
-        context.stroke();
-        context.restore();
-    }
-
-    function drawCross(context, x, y, half, color, width) {
-        context.save();
-        context.strokeStyle = color;
-        context.lineWidth = width;
-        context.lineCap = "butt";
-        context.beginPath();
-        context.moveTo(x - half, y - half);
-        context.lineTo(x + half, y + half);
-        context.moveTo(x - half, y + half);
-        context.lineTo(x + half, y - half);
-        context.stroke();
-        context.restore();
-    }
-
-    function thresholdDistanceSq(lla, threshold) {
-        const lat = lla[0];
-        const lon = lla[1];
-        const alt = lla[2];
-        const tLat = threshold[0];
-        const tLon = threshold[1];
-        const tAlt = Number.isFinite(threshold[2]) ? threshold[2] : 0;
-        if (
-            !Number.isFinite(tLat) ||
-            !Number.isFinite(tLon) ||
-            !Number.isFinite(tAlt)
-        ) {
-            return Infinity;
-        }
-        const dLat = (tLat - lat) * 111320;
-        const dLon = (tLon - lon) * 111320 * Math.cos((lat * Math.PI) / 180);
-        const dAlt = tAlt - alt;
-        return dLat * dLat + dLon * dLon + dAlt * dAlt;
-    }
-
-    function pickNearestThreshold(runway, lla) {
-        const first = runway.threshold1;
-        const second = runway.threshold2;
-        const firstValid =
-            Array.isArray(first) &&
-            Number.isFinite(first[0]) &&
-            Number.isFinite(first[1]) &&
-            Number.isFinite(first[2]);
-        const secondValid =
-            Array.isArray(second) &&
-            Number.isFinite(second[0]) &&
-            Number.isFinite(second[1]) &&
-            Number.isFinite(second[2]);
-        if (!firstValid && !secondValid) return null;
-        if (!firstValid) return second;
-        if (!secondValid) return first;
-        return thresholdDistanceSq(lla, first) <= thresholdDistanceSq(lla, second)
-            ? first
-            : second;
-    }
-
-    function drawCalibration(context, snapshot) {
-        const Cesium = window.Cesium;
-        if (!Cesium || !scratchFrame || !noseDir) return;
-
-        const enu = projection.getEnuFrame(snapshot.attitude.lla, scratchFrame);
-        if (enu) {
-            const forward = snapshot.attitude.worldRotation[1];
-            Cesium.Cartesian3.multiplyByScalar(enu.east, forward[0], noseDir);
-            Cesium.Cartesian3.multiplyByScalar(enu.north, forward[1], addend);
-            Cesium.Cartesian3.add(noseDir, addend, noseDir);
-            Cesium.Cartesian3.multiplyByScalar(enu.up, forward[2], addend);
-            Cesium.Cartesian3.add(noseDir, addend, noseDir);
-            if (Cesium.Cartesian3.magnitudeSquared(noseDir) > 1e-12) {
-                Cesium.Cartesian3.normalize(noseDir, noseDir);
-                projection.projectDirection(noseDir, projected);
-                if (
-                    projected.inFront &&
-                    Number.isFinite(projected.x) &&
-                    Number.isFinite(projected.y)
-                ) {
-                    drawPlus(context, projected.x, projected.y, 10, MAGENTA, 2);
-                }
-            }
-        }
-
-        const geofsRef = window.geofs;
-        const runways = geofsRef && geofsRef.runways;
-        if (!runways || typeof runways.getNearestRunway !== "function") return;
-        const runway = runways.getNearestRunway(snapshot.attitude.lla);
-        if (!runway) return;
-        const threshold = pickNearestThreshold(runway, snapshot.attitude.lla);
-        if (!threshold) return;
-        projection.projectWorld(threshold, projected);
-        if (
-            projected.inFront &&
-            Number.isFinite(projected.x) &&
-            Number.isFinite(projected.y)
-        ) {
-            drawCross(context, projected.x, projected.y, 8, CYAN, 2);
-        }
-    }
 
     function onPostRender() {
         if (!active || !surfaceActive || !store || !store.cfg.enabled) return;
@@ -199,7 +67,6 @@
         if (draw && registry && registry.hasFaults()) {
             registry.drawFaults(ctx, frame, draw);
         }
-        if (cfg.calibration) drawCalibration(ctx, snapshot);
     }
 
     function attachScene() {
@@ -329,14 +196,6 @@
             toggleHmd() {
                 store.set("enabled", !store.cfg.enabled);
             },
-            cycleDisplayMode() {
-                const next = HMD.nextDisplayMode(store.cfg.displayMode);
-                store.set("displayMode", next);
-            },
-            designateNext() {
-                // Track designation is wired in Phase 4. Consume the shortcut
-                // now so a bound key cannot reach a GeoFS control.
-            },
         };
     }
 
@@ -400,7 +259,6 @@
             typeof HMD.ProjectionService !== "function" ||
             typeof HMD.createInput !== "function" ||
             typeof HMD.collectSnapshot !== "function" ||
-            typeof HMD.nextDisplayMode !== "function" ||
             typeof HMD.createDraw !== "function" ||
             !HMD.layerRegistry
         ) {
@@ -412,7 +270,6 @@
         store = new HMD.ConfigStore(section);
         projection = new HMD.ProjectionService();
         draw = HMD.createDraw();
-        setupScratch();
 
         HMD.section = section;
         HMD.store = store;
