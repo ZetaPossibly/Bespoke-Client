@@ -9,12 +9,20 @@
     const VIEWPORT_ID = "geofs-ui-3dview";
     const CANVAS_ID = "hmd-overlay-canvas";
     const SCENE_WATCH_INTERVAL_MS = 250;
+    const NOTICE_PANEL = {
+        border: true,
+        color: "warning",
+        width: 1.25,
+        halo: true,
+        fill: true,
+    };
 
     let section = null;
     let store = null;
     let input = null;
     let projection = null;
     let draw = null;
+    let traffic = null;
 
     let active = false;
     let surfaceActive = false;
@@ -53,20 +61,60 @@
         ctx.clearRect(0, 0, cssWidth, cssHeight);
 
         const cfg = store.cfg;
-        const snapshot = HMD.collectSnapshot(performance.now(), cfg);
+        const now = performance.now();
+        const snapshot = HMD.collectSnapshot(now, cfg);
+        if (traffic) traffic.beginScreenRects();
         if (!snapshot.meta.valid) return;
         const frame = projection.buildFrameContext(viewer, snapshot, cfg);
+        if (input && typeof input.onCameraMode === "function") {
+            input.onCameraMode(snapshot.meta.cameraMode);
+        }
+        if (traffic) traffic.update(now, cfg, snapshot, frame);
         const registry = HMD.layerRegistry;
         if (draw) draw.update(cfg, snapshot);
         if (draw && registry && frame.cameraAllowed && frame.apertureVisible) {
             ctx.save();
             if (frame.mode !== "monitor") draw.clipAperture(ctx, frame.aperture);
-            registry.render(ctx, snapshot, null, frame, draw, cfg);
+            registry.render(ctx, snapshot, traffic, frame, draw, cfg);
+            drawPointerNotice(ctx, snapshot, frame, draw, cfg, now);
             ctx.restore();
         }
         if (draw && registry && registry.hasFaults()) {
             registry.drawFaults(ctx, frame, draw);
         }
+    }
+
+    function drawPointerNotice(ctx, snapshot, frame, draw, cfg, nowMs) {
+        if (!input || typeof input.getNotice !== "function" || !HMD.layers) return;
+        const text = input.getNotice(nowMs);
+        if (!text) return;
+        const lay = HMD.layers.getLayout(frame, cfg, snapshot);
+        const size = lay.dense ? 8 : lay.compact ? 9 : 10;
+        const fit = HMD.layers.fitTextSize(
+            text,
+            Math.max(0, lay.visW - 16),
+            size,
+        );
+        const fontSize = fit > 0 ? fit : size;
+        const w = Math.min(
+            Math.max(0, lay.visW - 6),
+            Math.ceil(text.length * fontSize * 0.62 + 18),
+        );
+        if (w < 40) return;
+        const h = fontSize + 12;
+        const x = Math.max(lay.left + 3, Math.min(lay.right - w - 3, lay.cx - w / 2));
+        const y = Math.max(
+            lay.top + 4,
+            lay.cy - Math.min(lay.visH * 0.28, 80) - h / 2,
+        );
+        draw.panel(ctx, x, y, w, h, NOTICE_PANEL);
+        draw.haloText(
+            ctx,
+            text,
+            x + w / 2,
+            y + h / 2,
+            HMD.layers.textOpt("warning", fontSize, "center", "bold"),
+        );
     }
 
     function attachScene() {
@@ -164,6 +212,9 @@
     }
 
     function deactivateSurface() {
+        if (input && typeof input.disarmPointer === "function") {
+            input.disarmPointer();
+        }
         if (sceneWatchTimer) {
             window.clearInterval(sceneWatchTimer);
             sceneWatchTimer = 0;
@@ -196,6 +247,21 @@
             toggleHmd() {
                 store.set("enabled", !store.cfg.enabled);
             },
+            trafficNext() {
+                if (traffic) traffic.cycle(1);
+            },
+            trafficPrev() {
+                if (traffic) traffic.cycle(-1);
+            },
+            trafficNearest() {
+                if (traffic) traffic.selectNearest();
+            },
+            trafficClear() {
+                if (traffic) traffic.clearDesignation();
+            },
+            trafficPointer() {
+                if (input) input.togglePointer();
+            },
         };
     }
 
@@ -210,6 +276,8 @@
                 cfg: store.cfg,
                 isActive: () => active,
                 actions: buildActions(),
+                getTraffic: () => traffic,
+                getCanvas: () => canvas,
             });
         }
         input.attach();
@@ -222,13 +290,19 @@
         active = false;
         if (input) input.detach();
         deactivateSurface();
+        if (traffic) traffic.reset();
         if (store) store.detach();
     }
 
     function handleConfigChange(key, value) {
         if (key === "enabled" && active) {
             if (value) activateSurface();
-            else deactivateSurface();
+            else {
+                deactivateSurface();
+                if (traffic) traffic.reset();
+            }
+        } else if (key === "showTraffic" && !value && input) {
+            input.disarmPointer();
         }
     }
 
@@ -248,10 +322,12 @@
             config: getUrl("scripts/hmd/config.js"),
             data: getUrl("scripts/hmd/data.js"),
             projection: getUrl("scripts/hmd/projection.js"),
+            traffic: getUrl("scripts/hmd/traffic.js"),
             input: getUrl("scripts/hmd/input.js"),
             layers: getUrl("scripts/hmd/layers.js"),
             nav: getUrl("scripts/hmd/nav.js"),
             approach: getUrl("scripts/hmd/approach.js"),
+            trafficLayers: getUrl("scripts/hmd/trafficLayers.js"),
         });
 
         if (
@@ -260,6 +336,7 @@
             typeof HMD.createInput !== "function" ||
             typeof HMD.collectSnapshot !== "function" ||
             typeof HMD.createDraw !== "function" ||
+            typeof HMD.createTraffic !== "function" ||
             !HMD.layerRegistry
         ) {
             console.error("[HMD] Core modules did not load.");
@@ -270,12 +347,15 @@
         store = new HMD.ConfigStore(section);
         projection = new HMD.ProjectionService();
         draw = HMD.createDraw();
+        traffic = HMD.createTraffic();
 
         HMD.section = section;
         HMD.store = store;
         HMD.cfg = store.cfg;
         HMD.projection = projection;
         HMD.draw = draw;
+        HMD.traffic = traffic;
+        HMD.getTraffic = () => traffic;
         HMD.enable = enable;
         HMD.disable = disable;
         HMD.isEnabled = () => active;

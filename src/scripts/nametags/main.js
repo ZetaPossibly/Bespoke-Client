@@ -29,6 +29,11 @@
     .addItem("Aircraft Name", "aircraft", "checkbox", false)
     .addItem("Shortened Aircraft Names", "shortenAircraft", "checkbox", false)
     .addItem("Distance", "distance", "checkbox", true)
+    .addDropdown("Distance units", "distanceUnits", {
+      "Kilometres (km)": "km",
+      "Miles (mi)": "mi",
+      "Nautical miles (nm)": "nm",
+    }, "km")
     .addItem("Airspeed", "airspeed", "checkbox", true)
     .addItem("Relative Speed", "relSpeed", "checkbox", false)
     .addItem("Row 1 Seperator", "row1Sep", "text", " | ")   
@@ -41,7 +46,15 @@
       unit: "pt",
     })
 
-    function formatDistance(meters) {
+    function formatDistance(meters, units) {
+        if (units === "mi") {
+            if (meters < 1609.344) return (meters * 3.280839895).toFixed(0) + " ft";
+            return (meters / 1609.344).toFixed(2) + " mi";
+        }
+        if (units === "nm") {
+            if (meters < 1852) return (meters * 3.280839895).toFixed(0) + " ft";
+            return (meters / 1852).toFixed(2) + " nm";
+        }
         if (meters < 1000) return meters.toFixed(0) + " m";
         return (meters / 1000).toFixed(2) + " km";
     }
@@ -146,7 +159,8 @@
             const cs = labUi.getBool("cs") ? o.callsign : "";
             let aircraft = labUi.getBool("aircraft") ? aircraft_codes.get(String(o.aircraft)) : "";
             if (aircraft && labUi.getBool("shortenAircraft")) aircraft = shortenAircraftName(aircraft);
-            const distance = labUi.getBool("distance") ? formatDistance(window.customMath.approxDistanceLLA(geofs.aircraft.instance.llaLocation, o.referencePoint.lla)) || o.distance : "";
+            const distanceUnits = labUi.get("distanceUnits") ?? "km";
+            const distance = labUi.getBool("distance") ? formatDistance(window.customMath.approxDistanceLLA(geofs.aircraft.instance.llaLocation, o.referencePoint.lla), distanceUnits) || o.distance : "";
 
             const airspeed = labUi.getBool("airspeed") && o.lastUpdate && o.lastUpdate.st && typeof o.lastUpdate.st.as === "number"
                 ? o.lastUpdate.st.as.toFixed(0) + " kts"

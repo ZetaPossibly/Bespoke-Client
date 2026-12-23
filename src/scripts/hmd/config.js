@@ -19,6 +19,7 @@
         { id: "Warnings", label: "Warnings", open: false },
         { id: "Nav", label: "Navigation", open: false },
         { id: "Approach", label: "Approach", open: false },
+        { id: "Traffic", label: "Traffic", open: false },
         { id: "Shortcuts", label: "Shortcuts", open: false },
     ];
 
@@ -124,9 +125,9 @@
             buimType: "slider",
             buimGroup: "Display",
             label: "Visor FOV",
-            default: 40,
+            default: 50,
             min: 20,
-            max: 50,
+            max: 120,
             step: 1,
             unit: "°",
             affectsProfile: false,
@@ -627,6 +628,266 @@
             affectsProfile: false,
         },
         {
+            key: "showTraffic",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Traffic Symbology",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficShowSoftTracks",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Soft Track Symbols",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficShowDesignated",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Designated Track Block",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficShowOffscreenCue",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Offscreen Track Cue",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficShowRangeArc",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Range Arc",
+            default: false,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficShowListPanel",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Track List Panel",
+            default: false,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficRangeKm",
+            type: "slider",
+            buimType: "slider",
+            buimGroup: "Traffic",
+            label: "Tracking Range",
+            default: 50,
+            min: 5,
+            max: 50,
+            step: 1,
+            unit: " km",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficAltMinFt",
+            type: "slider",
+            buimType: "slider",
+            buimGroup: "Traffic",
+            label: "Min Relative Altitude",
+            default: -10000,
+            min: -50000,
+            max: 50000,
+            step: 500,
+            unit: " ft",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficAltMaxFt",
+            type: "slider",
+            buimType: "slider",
+            buimGroup: "Traffic",
+            label: "Max Relative Altitude",
+            default: 10000,
+            min: -50000,
+            max: 50000,
+            step: 500,
+            unit: " ft",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficCallsignInclude",
+            type: "text",
+            buimType: "text",
+            buimGroup: "Traffic",
+            label: "Callsign Include (=exact, * ?)",
+            default: "",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficCallsignExclude",
+            type: "text",
+            buimType: "text",
+            buimGroup: "Traffic",
+            label: "Callsign Exclude (=exact, * ?)",
+            default: "Foo, \"\"",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficAircraftInclude",
+            type: "text",
+            buimType: "text",
+            buimGroup: "Traffic",
+            label: "Aircraft Type Filter",
+            default: "",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficShowAdsb",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Include ADS-B Traffic",
+            default: true,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficHideGround",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Hide Ground Traffic (ADS-B)",
+            default: false,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficMaxAgeSec",
+            type: "slider",
+            buimType: "slider",
+            buimGroup: "Traffic",
+            label: "Track Max Age",
+            default: 3.5,
+            min: 1,
+            max: 10,
+            step: 0.5,
+            unit: " s",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficAdsbMaxAgeSec",
+            type: "slider",
+            buimType: "slider",
+            buimGroup: "Traffic",
+            label: "ADS-B Max Age",
+            default: 15,
+            min: 5,
+            max: 60,
+            step: 1,
+            unit: " s",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficGhostSec",
+            type: "slider",
+            buimType: "slider",
+            buimGroup: "Traffic",
+            label: "Lost Ghost Hold",
+            default: 3,
+            min: 2,
+            max: 5,
+            step: 0.5,
+            unit: " s",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficAutoNext",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Auto-Select Next After Lost",
+            default: false,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficOcclusion",
+            type: "checkbox",
+            buimType: "checkbox",
+            buimGroup: "Traffic",
+            label: "Terrain Occlusion (Designated)",
+            default: false,
+            affectsProfile: false,
+        },
+        {
+            key: "trafficSort",
+            type: "dropdown",
+            buimType: "dropdown",
+            buimGroup: "Traffic",
+            label: "Track Sort Order",
+            options: { "View Angle": "view", Range: "range", Callsign: "callsign" },
+            default: "view",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficUnits",
+            type: "dropdown",
+            buimType: "dropdown",
+            buimGroup: "Traffic",
+            label: "Range Units",
+            options: { Kilometres: "km", "Nautical Miles": "nm" },
+            default: "km",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficNext",
+            type: "shortcut",
+            buimType: "shortcut",
+            buimGroup: "Shortcuts",
+            label: "Cycle Traffic Next",
+            default: "KeyD&,false&,false&,false&,false",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficPrev",
+            type: "shortcut",
+            buimType: "shortcut",
+            buimGroup: "Shortcuts",
+            label: "Cycle Traffic Previous",
+            default: "Unbound",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficNearest",
+            type: "shortcut",
+            buimType: "shortcut",
+            buimGroup: "Shortcuts",
+            label: "Designate Nearest to Center",
+            default: "Unbound",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficClear",
+            type: "shortcut",
+            buimType: "shortcut",
+            buimGroup: "Shortcuts",
+            label: "Clear Traffic Designation",
+            default: "Unbound",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficPointer",
+            type: "shortcut",
+            buimType: "shortcut",
+            buimGroup: "Shortcuts",
+            label: "Armed Pointer Designate",
+            default: "KeyL&,false&,false&,false&,false",
+            affectsProfile: false,
+        },
+        {
             key: "toggleHmd",
             type: "shortcut",
             buimType: "shortcut",
@@ -652,8 +913,17 @@
         const key = def.key;
         if (key === "enabled" || key === "toggleHmd") return true;
         if (cfg.enabled === false) return false;
+        if (key === "showTraffic") return true;
         if (key.indexOf("warn") === 0) return cfg.showWarnings !== false;
+        if (key.indexOf("traffic") === 0 && cfg.showTraffic === false) return false;
         switch (key) {
+            case "trafficShowSoftTracks":
+            case "trafficShowRangeArc":
+            case "trafficShowListPanel":
+                return canReachDeclutter(cfg, 1);
+            case "trafficAdsbMaxAgeSec":
+            case "trafficHideGround":
+                return cfg.trafficShowAdsb !== false;
             case "visorShape":
             case "visorFovDeg":
             case "offsetX":
@@ -684,14 +954,22 @@
             case "showNavWaypoint":
             case "showNavDataBlock":
             case "showNavCdi":
-            case "showNavWind":
             case "showNavAutopilot":
             case "showIlsScales":
             case "showFlightDirector":
             case "showRunwayOutline":
                 return canReachDeclutter(cfg, 1);
+            case "showNavWind":
+                return (
+                    cfg.registrationMode !== "monitor" &&
+                    canReachDeclutter(cfg, 1)
+                );
             case "windMode":
-                return cfg.showNavWind !== false && canReachDeclutter(cfg, 1);
+                return (
+                    cfg.registrationMode !== "monitor" &&
+                    cfg.showNavWind !== false &&
+                    canReachDeclutter(cfg, 1)
+                );
             case "showNearbyAirports":
                 return canReachDeclutter(cfg, 2);
             case "nearbyAirportRangeNm":

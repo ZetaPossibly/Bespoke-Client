@@ -1044,7 +1044,7 @@
                     if (threshold < need) continue;
                 }
                 try {
-                    if (layer.isVisible && !layer.isVisible(cfg, snap, tracks)) continue;
+                    if (layer.isVisible && !layer.isVisible(cfg, snap, tracks, frame)) continue;
                     layer.render(ctx, snap, tracks, frame, draw, cfg);
                     layer._errors = 0;
                 } catch (err) {

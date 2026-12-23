@@ -21,6 +21,7 @@
     const fitTextSize = L.fitTextSize;
 
     const DEG2RAD = Math.PI / 180;
+    const MONITOR_AP_DROP = 50;
     const LINES = ["", "", "", "", ""];
 
     const NAV_BUGS =
@@ -510,8 +511,9 @@
         else if (Number.isFinite(ap.altitudeFt)) altText = "ALT " + Math.round(ap.altitudeFt);
 
         const margin = lay.dense ? 4 : lay.compact ? 6 : 10;
+        const monitorDrop = frame.mode === "monitor" ? MONITOR_AP_DROP : 0;
         const x = lay.cornerLeft + margin;
-        const y = lay.cornerTop + margin + size / 2;
+        const y = lay.cornerTop + margin + size / 2 + monitorDrop;
         const color = on ? "primary" : "secondary";
         const maxW = lay.cx - lay.headingHalf - x;
         if (lay.dense || lay.compact) {
@@ -576,7 +578,8 @@
         group: "nav",
         order: 240,
         minDeclutter: "MEDIUM",
-        isVisible: (cfg) => cfg.showNavWind !== false,
+        isVisible: (cfg, snap, tracks, frame) =>
+            cfg.showNavWind !== false && (!frame || frame.mode !== "monitor"),
         render: renderWind,
     });
     HMD.registerLayer({

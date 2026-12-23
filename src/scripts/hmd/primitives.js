@@ -657,11 +657,11 @@
             );
             this.rollingDigits(ctx, value, boxX + boxW / 2, centerY, readout);
 
-            // Open pointer on the readout box, facing inward toward the aircraft.
+            // Open pointer on the readout box, facing the tape scale.
             const ptrLen = compact ? 4 : 5;
             const ptrHalf = compact ? 3.5 : 4.5;
-            const ptrBaseX = boxDir > 0 ? boxX + boxW - 1 : boxX + 1;
-            const ptrTipX = boxDir > 0 ? boxX + boxW + ptrLen : boxX - ptrLen;
+            const ptrBaseX = boxDir > 0 ? boxX + 1 : boxX + boxW - 1;
+            const ptrTipX = boxDir > 0 ? boxX - ptrLen : boxX + boxW + ptrLen;
             this._strokeLine(ctx, spineColor, 1.2, ptrBaseX, centerY - ptrHalf, ptrTipX, centerY, true, 1);
             this._strokeLine(ctx, spineColor, 1.2, ptrTipX, centerY, ptrBaseX, centerY + ptrHalf, true, 1);
 
