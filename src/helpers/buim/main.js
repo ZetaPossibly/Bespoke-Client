@@ -666,6 +666,8 @@
         };
 
         // Shortcuts are stored as "code&,ctrl&,shift&,alt&,meta".
+        const SHORTCUT_UNBOUND = "Unbound";
+
         function formatShortcut(stored) {
             const parts = String(stored).split("&,");
             if (parts.length === 1) return parts[0]; // legacy plain-key format
@@ -692,7 +694,9 @@
         }
 
         function shortcutMatches(e, stored) {
-            const parts = String(stored).split("&,");
+            const text = String(stored ?? "");
+            if (text.length === 0 || text === SHORTCUT_UNBOUND) return false;
+            const parts = text.split("&,");
             if (parts.length === 1)
                 return e.key === parts[0] || e.code === parts[0];
             const [code, ctrl, shift, alt, meta] = parts;
@@ -708,21 +712,39 @@
         class Section {
             #prefix;
             #name;
+            #options;
+            #rememberOpen = false;
+            #openPrefs = {};
+            #searchQuery = "";
+            #emptyEl = null;
+            #records = [];
+            #rows = new Map();
+            #groups = [];
+            #containers = new Map();
+            #bodyState = null;
+            #sectionArrow = null;
             #defaults = [];
             #controls = new Map();
             #bodyEl = null;
             #sectionEl = null;
             #enableCheckbox = null;
 
-            constructor(name, prefix) {
+            constructor(name, prefix, options = {}) {
                 if (!prefix || !name)
                     throw new Error("BUIM: name and prefix are required.");
                 this.#name = name;
                 this.#prefix = prefix;
+                this.#options = options || {};
+                this.#rememberOpen = this.#options.rememberOpen === true;
+                if (this.#rememberOpen) {
+                    this.#openPrefs = this.#readOpenPrefs();
+                }
                 _prefixes.add(prefix);
 
                 bootstrapMenu(); // idempotent
                 this.#buildSection();
+                if (this.#options.search) this.#installSearch();
+                if (this.#rememberOpen) this.#restorePanelOpen();
 
                 // Ensure the enabled flag has a default
                 Store.getOrDefault(this.#key("Enabled"), "true");
@@ -776,6 +798,7 @@
                     className: "buim-section-arrow",
                     textContent: "▸",
                 });
+                this.#sectionArrow = arrow;
 
                 const header = el(
                     "div",
@@ -786,6 +809,11 @@
                 );
 
                 this.#bodyEl = el("div", { className: "buim-section-body" });
+                this.#bodyState = {
+                    subheadings: [],
+                    currentSub: null,
+                };
+                this.#containers.set(this.#bodyEl, this.#bodyState);
 
                 const resetBtn = el("button", {
                     className: "buim-btn buim-btn-reset",
@@ -809,6 +837,12 @@
                 header.addEventListener("click", () => {
                     const open = this.#bodyEl.classList.toggle("open");
                     arrow.textContent = open ? "▾" : "▸";
+                    if (this.#rememberOpen) {
+                        Store.set(
+                            this.#key("panelOpen"),
+                            open ? "true" : "false",
+                        );
+                    }
                 });
 
                 _menuBodyEl.insertBefore(this.#sectionEl, _ioEl);
@@ -831,6 +865,264 @@
                     description,
                 );
                 return el("div", { className: "buim-row" }, label, control);
+            }
+
+            #readOpenPrefs() {
+                let stored = null;
+                try {
+                    const raw = Store.get(this.#key("openGroups"));
+                    const parsed = raw ? JSON.parse(raw) : null;
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+                        stored = parsed;
+                } catch (err) {
+                    stored = null;
+                }
+                return stored || {};
+            }
+
+            #saveOpenPrefs() {
+                Store.set(
+                    this.#key("openGroups"),
+                    JSON.stringify(this.#openPrefs),
+                );
+            }
+
+            #restorePanelOpen() {
+                const stored = Store.get(this.#key("panelOpen"));
+                if (stored !== "true" && stored !== "false") return;
+                const open = stored === "true";
+                this.#bodyEl.classList.toggle("open", open);
+                if (this.#sectionArrow) {
+                    this.#sectionArrow.textContent = open ? "▾" : "▸";
+                }
+            }
+
+            #installSearch() {
+                this.#sectionEl.classList.add("buim-section-searchable");
+                const placeholder =
+                    typeof this.#options.searchPlaceholder === "string" &&
+                    this.#options.searchPlaceholder.length > 0
+                        ? this.#options.searchPlaceholder
+                        : "Search options";
+                const wrap = el("div", { className: "buim-search" });
+                const input = el("input", {
+                    id: this.#key("__search"),
+                    type: "search",
+                    className: "buim-search-input",
+                    placeholder: placeholder,
+                    autocomplete: "off",
+                    spellcheck: false,
+                });
+                input.setAttribute("aria-label", placeholder);
+                stopKeyPropagation(input);
+                input.addEventListener("input", () =>
+                    this.#setSearch(input.value),
+                );
+                wrap.appendChild(input);
+                const empty = el("div", {
+                    className: "buim-row buim-search-empty",
+                    textContent: "No options match.",
+                });
+                empty.style.display = "none";
+                this.#emptyEl = empty;
+                this.#bodyEl.insertBefore(empty, this.#bodyEl.firstChild);
+                this.#bodyEl.insertBefore(wrap, this.#bodyEl.firstChild);
+            }
+
+            #setSearch(raw) {
+                const next = String(raw || "").trim().toLowerCase();
+                if (next === this.#searchQuery) return;
+                this.#searchQuery = next;
+                this.#refreshLayout();
+            }
+
+            #registerRow(container, row, { key, lsName, description, extra = {} }) {
+                const state = this.#containers.get(container);
+                const record = {
+                    key,
+                    lsName,
+                    description,
+                    help: extra.help || "",
+                    placeholder: extra.placeholder || "",
+                    optionLabels: extra.optionLabels || "",
+                    label: row.querySelector(".buim-label"),
+                    controls: Array.from(
+                        row.querySelectorAll("input, select, button"),
+                    ),
+                    row,
+                    group: state ? state.group : null,
+                    subheading: state ? state.currentSub : null,
+                    available: true,
+                    reason: "",
+                    shown: true,
+                    inactive: false,
+                    searchText: "",
+                    handle: null,
+                };
+                record.baseTitles = record.controls.map(
+                    (control) => control.title || "",
+                );
+                if (record.placeholder) {
+                    for (const control of record.controls) {
+                        if (
+                            control.tagName === "INPUT" &&
+                            "placeholder" in control &&
+                            (control.type === "text" ||
+                                control.type === "number")
+                        ) {
+                            control.placeholder = record.placeholder;
+                        }
+                    }
+                }
+                record.searchText = this.#buildSearchText(record);
+                this.#records.push(record);
+                this.#rows.set(key, record);
+                this.#applyRecordState(record);
+                if (this.#searchQuery.length > 0) this.#refreshLayout();
+                return record;
+            }
+
+            #buildSearchText(record) {
+                const parts = [
+                    record.description,
+                    record.help,
+                    record.placeholder,
+                    record.lsName,
+                    record.key,
+                    record.optionLabels,
+                ];
+                if (record.group) parts.push(record.group.title);
+                if (record.subheading) parts.push(record.subheading.title);
+                return parts.join(" ").toLowerCase();
+            }
+
+            #applyRecordState(record) {
+                const dim = !record.available;
+                if (record.inactive !== dim) {
+                    record.inactive = dim;
+                    record.row.classList.toggle("buim-row-inactive", dim);
+                }
+                const rowTitle = dim ? record.reason : "";
+                if (record.row.title !== rowTitle) record.row.title = rowTitle;
+                const labelTitle = dim
+                    ? record.reason || record.help
+                    : record.help;
+                if (record.label && record.label.title !== labelTitle) {
+                    record.label.title = labelTitle;
+                }
+                for (let i = 0; i < record.controls.length; i++) {
+                    const control = record.controls[i];
+                    if (control.disabled !== dim) control.disabled = dim;
+                    const base = record.baseTitles[i];
+                    const title = dim
+                        ? record.reason || record.help || base
+                        : base || record.help;
+                    if (control.title !== title) control.title = title;
+                }
+            }
+
+            #setGroupOpen(info, open) {
+                if (info.body.classList.contains("open") !== open) {
+                    info.body.classList.toggle("open", open);
+                }
+                const arrow = open ? "▾" : "▸";
+                if (info.arrow.textContent !== arrow) {
+                    info.arrow.textContent = arrow;
+                }
+            }
+
+            #refreshLayout() {
+                const searching = this.#searchQuery.length > 0;
+                const tokens = searching
+                    ? this.#searchQuery
+                          .split(/\s+/)
+                          .filter((token) => token.length > 0)
+                    : null;
+                let shownCount = 0;
+                for (const sub of this.#bodyState.subheadings) sub.count = 0;
+                for (const info of this.#groups) {
+                    info.count = 0;
+                    for (const sub of info.subheadings) sub.count = 0;
+                }
+                for (const record of this.#records) {
+                    const matches =
+                        !searching ||
+                        tokens.every(
+                            (token) =>
+                                record.searchText.indexOf(token) >= 0,
+                        );
+                    const show = searching ? matches : record.available;
+                    if (record.shown !== show) {
+                        record.shown = show;
+                        record.row.style.display = show ? "" : "none";
+                    }
+                    this.#applyRecordState(record);
+                    if (!show) continue;
+                    shownCount++;
+                    if (record.group) record.group.count++;
+                    if (record.subheading) record.subheading.count++;
+                }
+                for (const info of this.#groups) {
+                    const visible = info.count > 0;
+                    if (info.visible !== visible) {
+                        info.visible = visible;
+                        info.el.style.display = visible ? "" : "none";
+                    }
+                    const title =
+                        searching && info.count > 0
+                            ? info.title + " (" + info.count + ")"
+                            : info.title;
+                    if (info.titleEl.textContent !== title) {
+                        info.titleEl.textContent = title;
+                    }
+                    for (const sub of info.subheadings) {
+                        const showSub = sub.count > 0;
+                        if (sub.shown !== showSub) {
+                            sub.shown = showSub;
+                            sub.row.style.display = showSub ? "" : "none";
+                        }
+                    }
+                    if (searching) {
+                        if (info.count > 0) this.#setGroupOpen(info, true);
+                    } else {
+                        this.#setGroupOpen(info, info.userOpen);
+                    }
+                }
+                for (const sub of this.#bodyState.subheadings) {
+                    const showSub = sub.count > 0;
+                    if (sub.shown !== showSub) {
+                        sub.shown = showSub;
+                        sub.row.style.display = showSub ? "" : "none";
+                    }
+                }
+                if (this.#emptyEl) {
+                    this.#emptyEl.style.display =
+                        searching && shownCount === 0 ? "" : "none";
+                }
+            }
+
+            #makeRowHandle(record) {
+                const section = this;
+                return {
+                    setAvailability(active, reason) {
+                        const next = active !== false;
+                        const text =
+                            typeof reason === "string" ? reason : "";
+                        if (
+                            record.available === next &&
+                            record.reason === text
+                        ) {
+                            return this;
+                        }
+                        record.available = next;
+                        record.reason = text;
+                        section.#refreshLayout();
+                        return this;
+                    },
+                    getElement() {
+                        return record.row;
+                    },
+                };
             }
 
             #resetDefaults() {
@@ -861,7 +1153,7 @@
                 _emitter.emit(`${this.#prefix}:${event}`, data);
             }
 
-            #addItemTo(container, description, lsName, type = "text", defaultValue = "") {
+            #addItemTo(container, description, lsName, type = "text", defaultValue = "", extra = {}) {
                 const key = this.#key(lsName);
                 const stored = Store.getOrDefault(key, defaultValue);
 
@@ -873,6 +1165,13 @@
                 });
 
                 if (type !== "checkbox") stopKeyPropagation(input);
+                if (
+                    this.#options.search === true &&
+                    (type === "text" || type === "number")
+                ) {
+                    input.autocomplete = "off";
+                    input.spellcheck = false;
+                }
 
                 if (type === "checkbox") {
                     input.checked = stored === "true" || stored === true;
@@ -895,24 +1194,29 @@
                     _emitter.emit(`${key}:change`, value);
                 });
 
-                this.#appendRow(
-                    container,
-                    this.#labelRow(description, input, key),
-                );
+                const row = this.#labelRow(description, input, key);
+                this.#appendRow(container, row);
+                this.#registerRow(container, row, {
+                    key,
+                    lsName,
+                    description,
+                    extra,
+                });
             }
 
-            addItem(description, lsName, type = "text", defaultValue = "") {
+            addItem(description, lsName, type = "text", defaultValue = "", extra = {}) {
                 this.#addItemTo(
                     this.#bodyEl,
                     description,
                     lsName,
                     type,
                     defaultValue,
+                    extra,
                 );
                 return this;
             }
 
-            #addDropdownTo(container, description, lsName, options, defaultValue) {
+            #addDropdownTo(container, description, lsName, options, defaultValue, extra = {}) {
                 const key = this.#key(lsName);
                 const firstVal = Object.values(options)[0] ?? "";
                 const stored = Store.getOrDefault(
@@ -938,19 +1242,28 @@
                     _emitter.emit(`${key}:change`, select.value);
                 });
 
-                this.#appendRow(
-                    container,
-                    this.#labelRow(description, select, key),
-                );
+                const row = this.#labelRow(description, select, key);
+                this.#appendRow(container, row);
+                this.#registerRow(container, row, {
+                    key,
+                    lsName,
+                    description,
+                    extra: {
+                        help: extra.help,
+                        placeholder: extra.placeholder,
+                        optionLabels: Object.keys(options).join(" "),
+                    },
+                });
             }
 
-            addDropdown(description, lsName, options, defaultValue) {
+            addDropdown(description, lsName, options, defaultValue, extra = {}) {
                 this.#addDropdownTo(
                     this.#bodyEl,
                     description,
                     lsName,
                     options,
                     defaultValue,
+                    extra,
                 );
                 return this;
             }
@@ -1003,8 +1316,14 @@
                     textContent: text,
                     className: "buim-header",
                 });
-                const row = el("div", { className: "buim-row" }, subheading);
+                const row = el("div", { className: "buim-row buim-subheading" }, subheading);
                 this.#appendRow(container, row);
+                const state = this.#containers.get(container);
+                if (state) {
+                    const sub = { title: text, row, count: 0, shown: true };
+                    state.subheadings.push(sub);
+                    state.currentSub = sub;
+                }
             }
 
             addSubHeading(text) {
@@ -1019,7 +1338,13 @@
                 defaultValue,
                 onKeyDown,
                 onKeyUp,
+                extra = {},
             ) {
+                if (onKeyDown && typeof onKeyDown === "object") {
+                    extra = onKeyDown;
+                    onKeyDown = undefined;
+                    onKeyUp = undefined;
+                }
                 const key = this.#key(lsName);
                 const stored = Store.getOrDefault(key, defaultValue);
 
@@ -1033,21 +1358,51 @@
                     btn.textContent = formatShortcut(value);
                 });
 
+                let activeCapture = null;
+
+                const stopListening = () => {
+                    if (activeCapture) {
+                        document.removeEventListener("keyup", activeCapture, true);
+                        activeCapture = null;
+                    }
+                    btn.classList.remove("listening");
+                };
+
+                const clearBtn = el("button", {
+                    type: "button",
+                    className: "buim-shortcut-clear",
+                    textContent: "×",
+                    title: "Clear keybind",
+                });
+                clearBtn.setAttribute("aria-label", "Clear keybind");
+
+                clearBtn.addEventListener("click", (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    stopListening();
+                    Store.set(key, SHORTCUT_UNBOUND);
+                    btn.textContent = formatShortcut(SHORTCUT_UNBOUND);
+                    _emitter.emit(`${key}:change`, SHORTCUT_UNBOUND);
+                });
+
                 // Click starts listening for a new key
                 btn.addEventListener("click", () => {
                     if (btn.classList.contains("listening")) return;
+                    stopListening();
                     btn.classList.add("listening");
                     btn.textContent = "Press any key…";
 
                     const capture = (e) => {
                         e.preventDefault();
                         e.stopPropagation();
+                        activeCapture = null;
                         const encoded = encodeShortcut(e);
                         Store.set(key, encoded);
                         btn.textContent = formatShortcut(encoded);
                         btn.classList.remove("listening");
                         _emitter.emit(`${key}:change`, encoded);
                     };
+                    activeCapture = capture;
                     document.addEventListener("keyup", capture, {
                         capture: true,
                         once: true,
@@ -1076,13 +1431,24 @@
                     });
                 }
 
-                this.#appendRow(
-                    container,
-                    this.#labelRow(description, btn),
+                const control = el(
+                    "div",
+                    { className: "buim-shortcut-control" },
+                    btn,
+                    clearBtn,
                 );
+
+                const row = this.#labelRow(description, control);
+                this.#appendRow(container, row);
+                this.#registerRow(container, row, {
+                    key,
+                    lsName,
+                    description,
+                    extra,
+                });
             }
 
-            addShortcut(description, lsName, defaultValue, onKeyDown, onKeyUp) {
+            addShortcut(description, lsName, defaultValue, onKeyDown, onKeyUp, extra = {}) {
                 this.#addShortcutTo(
                     this.#bodyEl,
                     description,
@@ -1090,6 +1456,7 @@
                     defaultValue,
                     onKeyDown,
                     onKeyUp,
+                    extra,
                 );
                 return this;
             }
@@ -1105,6 +1472,7 @@
                     defaultValue,
                     unit = "",
                     format,
+                    help = "",
                 } = {},
             ) {
                 const key = this.#key(lsName);
@@ -1170,10 +1538,14 @@
                     _emitter.emit(`${key}:change`, String(value));
                 });
 
-                this.#appendRow(
-                    container,
-                    this.#labelRow(description, control, key),
-                );
+                const row = this.#labelRow(description, control, key);
+                this.#appendRow(container, row);
+                this.#registerRow(container, row, {
+                    key,
+                    lsName,
+                    description,
+                    extra: { help },
+                });
             }
 
             addSlider(description, lsName, options) {
@@ -1181,7 +1553,7 @@
                 return this;
             }
 
-            #addColorTo(container, description, lsName, defaultValue = "#ffffff") {
+            #addColorTo(container, description, lsName, defaultValue = "#ffffff", extra = {}) {
                 const key = this.#key(lsName);
                 const fallback = normalizeHex(defaultValue) ?? "#ffffff";
                 const stored = Store.getOrDefault(key, fallback);
@@ -1228,33 +1600,52 @@
                 input.addEventListener("input", emitValue);
                 input.addEventListener("change", emitValue);
 
-                this.#appendRow(
-                    container,
-                    this.#labelRow(description, control, key),
-                );
+                const row = this.#labelRow(description, control, key);
+                this.#appendRow(container, row);
+                this.#registerRow(container, row, {
+                    key,
+                    lsName,
+                    description,
+                    extra,
+                });
             }
 
-            addColor(description, lsName, defaultValue = "#ffffff") {
-                this.#addColorTo(this.#bodyEl, description, lsName, defaultValue);
+            addColor(description, lsName, defaultValue = "#ffffff", extra = {}) {
+                this.#addColorTo(
+                    this.#bodyEl,
+                    description,
+                    lsName,
+                    defaultValue,
+                    extra,
+                );
                 return this;
             }
 
-            addCollapsible(title, { open = false } = {}) {
+            addCollapsible(title, { open = false, id } = {}) {
+                const groupId =
+                    typeof id === "string" && id.length > 0 ? id : title;
+                const stored = this.#rememberOpen
+                    ? this.#openPrefs[groupId]
+                    : undefined;
+                const initialOpen =
+                    typeof stored === "boolean" ? stored : !!open;
                 const arrow = el("span", {
                     className: "buim-group-arrow",
-                    textContent: open ? "▾" : "▸",
+                    textContent: initialOpen ? "▾" : "▸",
+                });
+                const titleEl = el("span", {
+                    className: "buim-group-title",
+                    textContent: title,
                 });
                 const header = el(
                     "div",
                     { className: "buim-group-header" },
                     arrow,
-                    el("span", {
-                        className: "buim-group-title",
-                        textContent: title,
-                    }),
+                    titleEl,
                 );
                 const groupBody = el("div", {
-                    className: "buim-group-body" + (open ? " open" : ""),
+                    className:
+                        "buim-group-body" + (initialOpen ? " open" : ""),
                 });
                 const groupEl = el(
                     "div",
@@ -1262,33 +1653,59 @@
                     header,
                     groupBody,
                 );
+                const info = {
+                    id: groupId,
+                    title,
+                    defaultOpen: !!open,
+                    userOpen: initialOpen,
+                    el: groupEl,
+                    body: groupBody,
+                    header,
+                    arrow,
+                    titleEl,
+                    subheadings: [],
+                    currentSub: null,
+                    count: 0,
+                    visible: true,
+                };
+                info.group = info;
+                this.#groups.push(info);
+                this.#containers.set(groupBody, info);
 
                 header.addEventListener("click", () => {
                     const isOpen = groupBody.classList.toggle("open");
                     arrow.textContent = isOpen ? "▾" : "▸";
+                    if (this.#searchQuery.length > 0) return;
+                    info.userOpen = isOpen;
+                    if (this.#rememberOpen) {
+                        this.#openPrefs[groupId] = isOpen;
+                        this.#saveOpenPrefs();
+                    }
                 });
 
                 this.#appendRow(this.#bodyEl, groupEl);
 
                 const section = this;
                 const group = {
-                    addItem(description, lsName, type, defaultValue) {
+                    addItem(description, lsName, type, defaultValue, extra) {
                         section.#addItemTo(
                             groupBody,
                             description,
                             lsName,
                             type,
                             defaultValue,
+                            extra,
                         );
                         return group;
                     },
-                    addDropdown(description, lsName, options, defaultValue) {
+                    addDropdown(description, lsName, options, defaultValue, extra) {
                         section.#addDropdownTo(
                             groupBody,
                             description,
                             lsName,
                             options,
                             defaultValue,
+                            extra,
                         );
                         return group;
                     },
@@ -1310,6 +1727,7 @@
                         defaultValue,
                         onKeyDown,
                         onKeyUp,
+                        extra,
                     ) {
                         section.#addShortcutTo(
                             groupBody,
@@ -1318,6 +1736,7 @@
                             defaultValue,
                             onKeyDown,
                             onKeyUp,
+                            extra,
                         );
                         return group;
                     },
@@ -1330,14 +1749,30 @@
                         );
                         return group;
                     },
-                    addColor(description, lsName, defaultValue) {
+                    addColor(description, lsName, defaultValue, extra) {
                         section.#addColorTo(
                             groupBody,
                             description,
                             lsName,
                             defaultValue,
+                            extra,
                         );
                         return group;
+                    },
+                    getRow(lsName) {
+                        return section.getRow(lsName);
+                    },
+                    setOpen(open) {
+                        info.userOpen = open !== false;
+                        section.#setGroupOpen(info, info.userOpen);
+                        if (section.#rememberOpen) {
+                            section.#openPrefs[groupId] = info.userOpen;
+                            section.#saveOpenPrefs();
+                        }
+                        return group;
+                    },
+                    isOpen() {
+                        return groupBody.classList.contains("open");
                     },
                     on(event, fn) {
                         return section.on(event, fn);
@@ -1366,6 +1801,15 @@
                     },
                 };
                 return group;
+            }
+
+            getRow(lsName) {
+                const record = this.#rows.get(this.#key(lsName));
+                if (!record) return null;
+                if (!record.handle) {
+                    record.handle = this.#makeRowHandle(record);
+                }
+                return record.handle;
             }
 
             get(lsName) {

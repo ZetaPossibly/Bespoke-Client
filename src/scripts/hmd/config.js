@@ -9,7 +9,6 @@
     const DEFAULT_SHORTCUT_UNBOUND = "Unbound";
     const CUSTOM_VALUES_KEY = "customProfile";
     const OPACITY_MIGRATION_KEY = "opacityDefault50";
-    const CUSTOM_EXCLUDED_KEYS = { profile: true, enabled: true };
 
     const GROUPS = [
         { id: "General", label: "General", open: true },
@@ -39,7 +38,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "General",
-            label: "HMD Enabled",
+            label: "Show HMD Overlay",
+            help: "Quick on/off for the HMD overlay. The checkbox beside the section title disables the whole HMD module.",
             default: true,
             affectsProfile: false,
         },
@@ -49,6 +49,7 @@
             buimType: "dropdown",
             buimGroup: "General",
             label: "Profile",
+            help: "Preset display style. Changes to profile settings switch to Custom; other options stay as you set them.",
             options: HMD.getProfileOptions(),
             default: "military",
             affectsProfile: false,
@@ -59,6 +60,7 @@
             buimType: "dropdown",
             buimGroup: "General",
             label: "Palette",
+            help: "Colors for HMD lines and text. Profiles change this.",
             options: PALETTE_OPTIONS,
             default: "phosphorGreen",
             affectsProfile: true,
@@ -69,6 +71,7 @@
             buimType: "slider",
             buimGroup: "General",
             label: "Brightness",
+            help: "Brightness of HMD lines and text.",
             default: 100,
             min: 50,
             max: 150,
@@ -82,6 +85,7 @@
             buimType: "slider",
             buimGroup: "General",
             label: "Opacity",
+            help: "Transparency of HMD lines and text. Higher is more solid.",
             default: 50,
             min: 30,
             max: 100,
@@ -95,6 +99,7 @@
             buimType: "dropdown",
             buimGroup: "General",
             label: "Day / Night",
+            help: "Auto follows the sun elevation.",
             options: { Day: "day", Night: "night", Auto: "auto" },
             default: "day",
             affectsProfile: false,
@@ -104,8 +109,10 @@
             type: "dropdown",
             buimType: "dropdown",
             buimGroup: "Display",
-            label: "Registration Mode",
-            options: { Helmet: "helmet", HUD: "hud", Monitor: "monitor" },
+            subheading: "Mode & Layout",
+            label: "HMD Mode",
+            help: "Helmet follows your head. Glass HUD follows the aircraft nose. Monitor fills the screen. Profiles change this.",
+            options: { Helmet: "helmet", "Glass HUD": "hud", Monitor: "monitor" },
             default: "helmet",
             affectsProfile: true,
         },
@@ -115,6 +122,7 @@
             buimType: "dropdown",
             buimGroup: "Display",
             label: "Visor Shape",
+            help: "Outline shape in Helmet mode.",
             options: { "Rounded Rect": "roundRect", Circle: "circle" },
             default: "roundRect",
             affectsProfile: false,
@@ -125,6 +133,7 @@
             buimType: "slider",
             buimGroup: "Display",
             label: "Visor FOV",
+            help: "Visor width in degrees in Helmet mode.",
             default: 50,
             min: 20,
             max: 120,
@@ -137,7 +146,8 @@
             type: "slider",
             buimType: "slider",
             buimGroup: "Display",
-            label: "Position Offset X",
+            label: "Offset X",
+            help: "Moves the visor left or right, in pixels, in Helmet mode.",
             default: 0,
             min: -400,
             max: 400,
@@ -150,7 +160,8 @@
             type: "slider",
             buimType: "slider",
             buimGroup: "Display",
-            label: "Position Offset Y",
+            label: "Offset Y",
+            help: "Moves the visor up or down, in pixels, in Helmet mode.",
             default: 0,
             min: -400,
             max: 400,
@@ -163,7 +174,8 @@
             type: "slider",
             buimType: "slider",
             buimGroup: "Display",
-            label: "HUD Glass FOV",
+            label: "HUD FOV",
+            help: "Glass HUD width in degrees in Glass HUD mode.",
             default: 40,
             min: 20,
             max: 80,
@@ -176,7 +188,9 @@
             type: "dropdown",
             buimType: "dropdown",
             buimGroup: "Display",
-            label: "Declutter",
+            subheading: "Detail",
+            label: "Detail Level",
+            help: "Minimal shows core items only. Medium and Full add more layers. Profiles change this.",
             options: { Minimal: "MINIMAL", Medium: "MEDIUM", Full: "FULL" },
             default: "MEDIUM",
             affectsProfile: true,
@@ -186,7 +200,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Display",
-            label: "Auto Phase Declutter",
+            label: "Auto Detail by Phase",
+            help: "Raises detail on ground and approach. Needs Detail Level below Full.",
             default: false,
             affectsProfile: false,
         },
@@ -195,7 +210,9 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Display",
+            subheading: "Camera Overrides",
             label: "Allow Follow Camera",
+            help: "Keep the HMD visible in follow camera.",
             default: false,
             affectsProfile: false,
         },
@@ -205,6 +222,7 @@
             buimType: "checkbox",
             buimGroup: "Display",
             label: "Allow Chase Camera",
+            help: "Keep the HMD visible in chase camera.",
             default: false,
             affectsProfile: false,
         },
@@ -214,6 +232,7 @@
             buimType: "checkbox",
             buimGroup: "Display",
             label: "Allow Free Camera",
+            help: "Keep the HMD visible in free camera.",
             default: false,
             affectsProfile: false,
         },
@@ -222,7 +241,9 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Core",
-            label: "Horizon & Pitch Ladder",
+            subheading: "Attitude",
+            label: "Horizon & Ladder",
+            help: "Horizon line and pitch ladder.",
             default: true,
             affectsProfile: false,
         },
@@ -231,7 +252,8 @@
             type: "slider",
             buimType: "slider",
             buimGroup: "Core",
-            label: "Pitch Ladder Step",
+            label: "Ladder Step",
+            help: "Degrees between pitch ladder lines.",
             default: 5,
             min: 5,
             max: 10,
@@ -245,6 +267,7 @@
             buimType: "checkbox",
             buimGroup: "Core",
             label: "Ghost Horizon",
+            help: "Dim horizon line for reference.",
             default: true,
             affectsProfile: false,
         },
@@ -254,6 +277,7 @@
             buimType: "checkbox",
             buimGroup: "Core",
             label: "Bank & Slip",
+            help: "Bank angle and slip indicator.",
             default: true,
             affectsProfile: false,
         },
@@ -263,6 +287,7 @@
             buimType: "checkbox",
             buimGroup: "Core",
             label: "Boresight",
+            help: "Aircraft nose reference marker.",
             default: true,
             affectsProfile: false,
         },
@@ -272,6 +297,7 @@
             buimType: "checkbox",
             buimGroup: "Core",
             label: "Flight Path Vector",
+            help: "Direction the aircraft is moving. Profiles change this.",
             default: true,
             affectsProfile: true,
         },
@@ -280,7 +306,9 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Core",
+            subheading: "Tapes",
             label: "Heading Tape",
+            help: "Compass heading tape at the top.",
             default: true,
             affectsProfile: false,
         },
@@ -290,6 +318,7 @@
             buimType: "checkbox",
             buimGroup: "Core",
             label: "Airspeed Tape",
+            help: "Airspeed tape at the left.",
             default: true,
             affectsProfile: false,
         },
@@ -299,6 +328,7 @@
             buimType: "checkbox",
             buimGroup: "Core",
             label: "Altitude Tape",
+            help: "Altitude tape at the right.",
             default: true,
             affectsProfile: false,
         },
@@ -308,6 +338,7 @@
             buimType: "dropdown",
             buimGroup: "Core",
             label: "Altitude Reference",
+            help: "MSL: above sea level. QNH: with altimeter pressure setting. Profiles change this.",
             options: { MSL: "msl", QNH: "qnh" },
             default: "msl",
             affectsProfile: true,
@@ -317,7 +348,9 @@
             type: "slider",
             buimType: "slider",
             buimGroup: "Core",
-            label: "AGL Box Threshold",
+            subheading: "Height",
+            label: "AGL Box Below",
+            help: "Show the AGL box when height above ground is below this value.",
             default: 2500,
             min: 500,
             max: 5000,
@@ -330,7 +363,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Core",
-            label: "Show AGL Always",
+            label: "Always Show AGL",
+            help: "Show the AGL box at all heights. Profiles change this.",
             default: false,
             affectsProfile: true,
         },
@@ -339,7 +373,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Readouts",
-            label: "Show AoA",
+            label: "Angle of Attack",
+            help: "Angle of attack readout. Profiles change this.",
             default: true,
             affectsProfile: true,
         },
@@ -348,7 +383,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Readouts",
-            label: "Show G",
+            label: "G Load",
+            help: "Load factor readout in G. Profiles change this.",
             default: true,
             affectsProfile: true,
         },
@@ -357,7 +393,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Readouts",
-            label: "Show Turn Rate",
+            label: "Turn Rate",
+            help: "Rate of heading change. Profiles change this.",
             default: true,
             affectsProfile: true,
         },
@@ -366,7 +403,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Readouts",
-            label: "Show RPM / N1",
+            label: "Engine RPM / N1",
+            help: "Engine RPM or N1 readout. Profiles change this.",
             default: false,
             affectsProfile: true,
         },
@@ -375,7 +413,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Readouts",
-            label: "Show Drift Vector",
+            label: "Drift Vector",
+            help: "Shows wind drift from the aircraft heading. Profiles change this.",
             default: false,
             affectsProfile: true,
         },
@@ -385,6 +424,7 @@
             buimType: "checkbox",
             buimGroup: "Warnings",
             label: "On-Screen Warnings",
+            help: "Master switch for all HMD warnings.",
             default: true,
             affectsProfile: false,
         },
@@ -529,6 +569,7 @@
             buimType: "checkbox",
             buimGroup: "Nav",
             label: "Waypoint Cue",
+            help: "Bearing and distance to the next waypoint.",
             default: true,
             affectsProfile: false,
         },
@@ -538,6 +579,7 @@
             buimType: "checkbox",
             buimGroup: "Nav",
             label: "Nav Data Block",
+            help: "Flight and waypoint data text block.",
             default: true,
             affectsProfile: false,
         },
@@ -546,7 +588,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Nav",
-            label: "CDI & Course/Heading Bug",
+            label: "CDI & Bugs",
+            help: "Course deviation and course/heading bugs.",
             default: true,
             affectsProfile: false,
         },
@@ -556,6 +599,7 @@
             buimType: "checkbox",
             buimGroup: "Nav",
             label: "Wind Arrow",
+            help: "Wind direction arrow. Off in Monitor mode.",
             default: true,
             affectsProfile: false,
         },
@@ -564,8 +608,9 @@
             type: "dropdown",
             buimType: "dropdown",
             buimGroup: "Nav",
-            label: "Wind Arrow Reference",
-            options: { Relative: "relative", True: "true" },
+            label: "Wind Reference",
+            help: "Relative: arrow is relative to the aircraft. True North: arrow points to true north.",
+            options: { Relative: "relative", "True North": "true" },
             default: "relative",
             affectsProfile: false,
         },
@@ -574,7 +619,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Nav",
-            label: "Autopilot FMA & Target Bugs",
+            label: "Autopilot Mode & Bugs",
+            help: "Autopilot mode text and target bugs.",
             default: true,
             affectsProfile: false,
         },
@@ -584,6 +630,7 @@
             buimType: "checkbox",
             buimGroup: "Approach",
             label: "ILS Scales",
+            help: "Localizer and glideslope deviation scales.",
             default: true,
             affectsProfile: false,
         },
@@ -592,7 +639,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Approach",
-            label: "Computed Flight Director",
+            label: "Flight Director",
+            help: "Computed guidance bars.",
             default: true,
             affectsProfile: false,
         },
@@ -601,7 +649,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Approach",
-            label: "Database Runway Outline",
+            label: "Runway Outline",
+            help: "Runway outline from the airport database.",
             default: true,
             affectsProfile: false,
         },
@@ -610,7 +659,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Approach",
-            label: "Nearby Airport Pips",
+            label: "Nearby Airports",
+            help: "Small pips for airports in range.",
             default: false,
             affectsProfile: false,
         },
@@ -619,7 +669,8 @@
             type: "slider",
             buimType: "slider",
             buimGroup: "Approach",
-            label: "Airport Pip Range",
+            label: "Airport Range",
+            help: "Maximum distance for nearby airport pips.",
             default: 20,
             min: 5,
             max: 60,
@@ -632,7 +683,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Traffic",
-            label: "Traffic Symbology",
+            label: "Traffic Display",
+            help: "Show multiplayer traffic in the HMD.",
             default: true,
             affectsProfile: false,
         },
@@ -641,7 +693,9 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Traffic",
+            subheading: "Symbols",
             label: "Soft Track Boxes",
+            help: "Boxes around traffic that is not designated. Needs Medium detail or higher.",
             default: true,
             affectsProfile: false,
         },
@@ -651,6 +705,7 @@
             buimType: "checkbox",
             buimGroup: "Traffic",
             label: "Designated Track Info",
+            help: "Box, readouts, and status for designated tracks.",
             default: true,
             affectsProfile: false,
         },
@@ -659,7 +714,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Traffic",
-            label: "Offscreen Track Cue",
+            label: "Offscreen Cue",
+            help: "Arrow and bearing to designated traffic outside the view.",
             default: true,
             affectsProfile: false,
         },
@@ -669,6 +725,7 @@
             buimType: "checkbox",
             buimGroup: "Traffic",
             label: "Range Arc",
+            help: "Range arc with distance marks around the view center. Needs Medium detail or higher.",
             default: false,
             affectsProfile: false,
         },
@@ -678,6 +735,7 @@
             buimType: "checkbox",
             buimGroup: "Traffic",
             label: "Track List Panel",
+            help: "List of nearby tracks with callsign, range, and altitude. Needs Medium detail or higher.",
             default: false,
             affectsProfile: false,
         },
@@ -686,7 +744,9 @@
             type: "slider",
             buimType: "slider",
             buimGroup: "Traffic",
+            subheading: "Range & Altitude",
             label: "Tracking Range",
+            help: "Traffic farther than this is ignored.",
             default: 50,
             min: 5,
             max: 50,
@@ -699,7 +759,8 @@
             type: "slider",
             buimType: "slider",
             buimGroup: "Traffic",
-            label: "Min Relative Altitude",
+            label: "Min Relative Alt",
+            help: "Lowest altitude difference to show, relative to your aircraft.",
             default: -10000,
             min: -50000,
             max: 50000,
@@ -712,7 +773,8 @@
             type: "slider",
             buimType: "slider",
             buimGroup: "Traffic",
-            label: "Max Relative Altitude",
+            label: "Max Relative Alt",
+            help: "Highest altitude difference to show, relative to your aircraft.",
             default: 10000,
             min: -50000,
             max: 50000,
@@ -721,11 +783,25 @@
             affectsProfile: false,
         },
         {
+            key: "trafficUnits",
+            type: "dropdown",
+            buimType: "dropdown",
+            buimGroup: "Traffic",
+            label: "Distance Units",
+            help: "Units for the track list and range arc.",
+            options: { Kilometres: "km", "Nautical Miles": "nm" },
+            default: "km",
+            affectsProfile: false,
+        },
+        {
             key: "trafficCallsignInclude",
             type: "text",
             buimType: "text",
             buimGroup: "Traffic",
-            label: "Callsign Include (Empty = All, =exact, * ?)",
+            subheading: "Designation",
+            label: "Designate Callsigns",
+            help: "Blank designates all visible traffic except hidden callsigns. A track you remove stays a soft track. Use = for exact match, * and ? as wildcards.",
+            placeholder: "Blank = all · =exact · * ?",
             default: "",
             affectsProfile: false,
         },
@@ -734,74 +810,10 @@
             type: "text",
             buimType: "text",
             buimGroup: "Traffic",
-            label: "Callsign Exclude (=exact, * ?)",
+            label: "Hide Callsigns",
+            help: "Traffic with these callsigns is removed from the HMD. Use = for exact match, * and ? as wildcards. \"\" matches empty callsigns.",
+            placeholder: "=Foo, \"\"",
             default: "=Foo, \"\"",
-            affectsProfile: false,
-        },
-        {
-            key: "trafficAircraftInclude",
-            type: "text",
-            buimType: "text",
-            buimGroup: "Traffic",
-            label: "Aircraft Type Filter",
-            default: "",
-            affectsProfile: false,
-        },
-        {
-            key: "trafficShowAdsb",
-            type: "checkbox",
-            buimType: "checkbox",
-            buimGroup: "Traffic",
-            label: "Include ADS-B Traffic",
-            default: true,
-            affectsProfile: false,
-        },
-        {
-            key: "trafficHideGround",
-            type: "checkbox",
-            buimType: "checkbox",
-            buimGroup: "Traffic",
-            label: "Hide Ground Traffic (ADS-B)",
-            default: false,
-            affectsProfile: false,
-        },
-        {
-            key: "trafficMaxAgeSec",
-            type: "slider",
-            buimType: "slider",
-            buimGroup: "Traffic",
-            label: "Track Max Age",
-            default: 3.5,
-            min: 1,
-            max: 10,
-            step: 0.5,
-            unit: " s",
-            affectsProfile: false,
-        },
-        {
-            key: "trafficAdsbMaxAgeSec",
-            type: "slider",
-            buimType: "slider",
-            buimGroup: "Traffic",
-            label: "ADS-B Max Age",
-            default: 15,
-            min: 5,
-            max: 60,
-            step: 1,
-            unit: " s",
-            affectsProfile: false,
-        },
-        {
-            key: "trafficGhostSec",
-            type: "slider",
-            buimType: "slider",
-            buimGroup: "Traffic",
-            label: "Lost Ghost Hold",
-            default: 3,
-            min: 2,
-            max: 5,
-            step: 0.5,
-            unit: " s",
             affectsProfile: false,
         },
         {
@@ -809,7 +821,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Traffic",
-            label: "Auto-Select Next After Lost",
+            label: "Auto Select Next",
+            help: "After a designated track is lost and removed, designate the next track.",
             default: false,
             affectsProfile: false,
         },
@@ -818,7 +831,8 @@
             type: "checkbox",
             buimType: "checkbox",
             buimGroup: "Traffic",
-            label: "Terrain Occlusion (Designated)",
+            label: "Terrain Occlusion",
+            help: "Mark designated tracks OCCLUDED when terrain blocks them.",
             default: false,
             affectsProfile: false,
         },
@@ -827,19 +841,39 @@
             type: "dropdown",
             buimType: "dropdown",
             buimGroup: "Traffic",
-            label: "Track Sort Order",
+            label: "Sort Tracks By",
+            help: "Order for the track list and target selection.",
             options: { "View Angle": "view", Range: "range", Callsign: "callsign" },
             default: "view",
             affectsProfile: false,
         },
         {
-            key: "trafficUnits",
-            type: "dropdown",
-            buimType: "dropdown",
+            key: "trafficMaxAgeSec",
+            type: "slider",
+            buimType: "slider",
             buimGroup: "Traffic",
-            label: "Range Units",
-            options: { Kilometres: "km", "Nautical Miles": "nm" },
-            default: "km",
+            subheading: "Tracking",
+            label: "Track Max Age",
+            help: "Tracks older than this are dropped. Tracks older than 60% of this show as STALE.",
+            default: 3.5,
+            min: 1,
+            max: 10,
+            step: 0.5,
+            unit: " s",
+            affectsProfile: false,
+        },
+        {
+            key: "trafficGhostSec",
+            type: "slider",
+            buimType: "slider",
+            buimGroup: "Traffic",
+            label: "Lost Target Hold",
+            help: "How long a lost designated track stays on screen before removal.",
+            default: 3,
+            min: 2,
+            max: 5,
+            step: 0.5,
+            unit: " s",
             affectsProfile: false,
         },
         {
@@ -847,7 +881,9 @@
             type: "shortcut",
             buimType: "shortcut",
             buimGroup: "Shortcuts",
-            label: "Add Next Traffic Target",
+            subheading: "Traffic",
+            label: "Designate Next Traffic",
+            help: "Add the next available traffic target to the designations.",
             default: "KeyD&,false&,false&,false&,false",
             affectsProfile: false,
         },
@@ -856,7 +892,8 @@
             type: "shortcut",
             buimType: "shortcut",
             buimGroup: "Shortcuts",
-            label: "Add Previous Traffic Target",
+            label: "Designate Previous Traffic",
+            help: "Add the previous available traffic target.",
             default: "Unbound",
             affectsProfile: false,
         },
@@ -865,7 +902,8 @@
             type: "shortcut",
             buimType: "shortcut",
             buimGroup: "Shortcuts",
-            label: "Add Nearest Traffic Target",
+            label: "Designate Nearest Traffic",
+            help: "Add the traffic target nearest the view center.",
             default: "Unbound",
             affectsProfile: false,
         },
@@ -874,7 +912,8 @@
             type: "shortcut",
             buimType: "shortcut",
             buimGroup: "Shortcuts",
-            label: "Clear Traffic Designations",
+            label: "Clear Designations",
+            help: "Remove all designated targets. Auto-designation stops until you edit Designate Callsigns.",
             default: "Unbound",
             affectsProfile: false,
         },
@@ -883,7 +922,8 @@
             type: "shortcut",
             buimType: "shortcut",
             buimGroup: "Shortcuts",
-            label: "Armed Pointer Toggle Designation",
+            label: "Pointer Designation",
+            help: "Arm the cursor. Click a track to add or remove it. Right-click or Esc disarms.",
             default: "KeyL&,false&,false&,false&,false",
             affectsProfile: false,
         },
@@ -892,11 +932,19 @@
             type: "shortcut",
             buimType: "shortcut",
             buimGroup: "Shortcuts",
+            subheading: "General",
             label: "Toggle HMD",
+            help: "Same as the Show HMD Overlay setting.",
             default: "KeyI&,false&,false&,false&,false",
             affectsProfile: false,
         },
     ];
+
+    for (const def of SETTINGS_SCHEMA) {
+        if (!def.help && def.key.indexOf("warn") === 0) {
+            def.help = "Show the " + def.label + " warning.";
+        }
+    }
 
     const schemaByKey = new Map();
     for (const def of SETTINGS_SCHEMA) schemaByKey.set(def.key, def);
@@ -908,45 +956,67 @@
         return cfg.declutter === "FULL";
     }
 
-    // Hide controls that cannot change the HMD in the current configuration.
-    function settingActive(def, cfg) {
+    const NEEDS_MEDIUM = "Needs Detail Level Medium or Full.";
+
+    // Give the reason why a control cannot change the HMD right now.
+    // Returns null when the control is active.
+    function settingInactiveReason(def, cfg) {
         const key = def.key;
-        if (key === "enabled" || key === "toggleHmd") return true;
-        if (cfg.enabled === false) return false;
-        if (key === "showTraffic") return true;
-        if (key.indexOf("warn") === 0) return cfg.showWarnings !== false;
-        if (key.indexOf("traffic") === 0 && cfg.showTraffic === false) return false;
+        if (key === "enabled" || key === "toggleHmd") return null;
+        if (cfg.enabled === false) return "Turn on Show HMD Overlay to use this.";
+        if (key === "showTraffic") return null;
+        if (key.indexOf("warn") === 0) {
+            return cfg.showWarnings === false
+                ? "Turn on On-Screen Warnings first."
+                : null;
+        }
+        if (key.indexOf("traffic") === 0 && cfg.showTraffic === false) {
+            return "Turn on Traffic Display first.";
+        }
         switch (key) {
             case "trafficShowSoftTracks":
             case "trafficShowRangeArc":
             case "trafficShowListPanel":
-                return canReachDeclutter(cfg, 1);
-            case "trafficAdsbMaxAgeSec":
-            case "trafficHideGround":
-                return cfg.trafficShowAdsb !== false;
+                return canReachDeclutter(cfg, 1)
+                    ? null
+                    : NEEDS_MEDIUM;
             case "visorShape":
             case "visorFovDeg":
             case "offsetX":
             case "offsetY":
-                return cfg.registrationMode === "helmet";
+                return cfg.registrationMode === "helmet"
+                    ? null
+                    : "Only available in Helmet mode.";
             case "hudFovDeg":
-                return cfg.registrationMode === "hud";
+                return cfg.registrationMode === "hud"
+                    ? null
+                    : "Only available in Glass HUD mode.";
             case "autoPhase":
-                return cfg.declutter !== "FULL";
+                return cfg.declutter !== "FULL"
+                    ? null
+                    : "Detail Level is already Full.";
             case "ladderStep":
             case "ghostHorizon":
-                return cfg.showHorizon !== false;
+                return cfg.showHorizon !== false
+                    ? null
+                    : "Turn on Horizon & Ladder first.";
             case "altRef":
             case "aglAlways":
-                return cfg.showAltitude !== false;
+                return cfg.showAltitude !== false
+                    ? null
+                    : "Turn on Altitude Tape first.";
             case "aglThresholdFt":
-                return cfg.showAltitude !== false && cfg.aglAlways !== true;
+                if (cfg.showAltitude === false)
+                    return "Turn on Altitude Tape first.";
+                return cfg.aglAlways === true
+                    ? "Turn off Always Show AGL first."
+                    : null;
             case "showDrift":
-                return (
-                    cfg.showBoresight !== false ||
+                return cfg.showBoresight !== false ||
                     cfg.showFpv !== false ||
                     cfg.showSpeed !== false
-                );
+                    ? null
+                    : "Turn on Boresight, Flight Path Vector, or Airspeed Tape first.";
             case "showAoA":
             case "showG":
             case "showTurnRate":
@@ -958,24 +1028,35 @@
             case "showIlsScales":
             case "showFlightDirector":
             case "showRunwayOutline":
-                return canReachDeclutter(cfg, 1);
+                return canReachDeclutter(cfg, 1)
+                    ? null
+                    : NEEDS_MEDIUM;
             case "showNavWind":
-                return (
-                    cfg.registrationMode !== "monitor" &&
-                    canReachDeclutter(cfg, 1)
-                );
+                if (cfg.registrationMode === "monitor")
+                    return "Wind Arrow is off in Monitor mode.";
+                return canReachDeclutter(cfg, 1)
+                    ? null
+                    : NEEDS_MEDIUM;
             case "windMode":
-                return (
-                    cfg.registrationMode !== "monitor" &&
-                    cfg.showNavWind !== false &&
-                    canReachDeclutter(cfg, 1)
-                );
+                if (cfg.registrationMode === "monitor")
+                    return "Wind Arrow is off in Monitor mode.";
+                if (cfg.showNavWind === false)
+                    return "Turn on Wind Arrow first.";
+                return canReachDeclutter(cfg, 1)
+                    ? null
+                    : NEEDS_MEDIUM;
             case "showNearbyAirports":
-                return canReachDeclutter(cfg, 2);
+                return canReachDeclutter(cfg, 2)
+                    ? null
+                    : "Needs Detail Level Full.";
             case "nearbyAirportRangeNm":
-                return cfg.showNearbyAirports === true && canReachDeclutter(cfg, 2);
+                if (cfg.showNearbyAirports !== true)
+                    return "Turn on Nearby Airports first.";
+                return canReachDeclutter(cfg, 2)
+                    ? null
+                    : "Needs Detail Level Full.";
             default:
-                return true;
+                return null;
         }
     }
 
@@ -1134,7 +1215,8 @@
             }
             if (!meta) meta = { id, label: id, open: false };
             const handle = this.section.addCollapsible(meta.label, {
-                open: meta.open,
+                open: meta.open === true,
+                id,
             });
             this._groups.set(id, handle);
             return handle;
@@ -1142,10 +1224,18 @@
 
         _mount(def) {
             const group = this._ensureGroup(def.buimGroup);
+            if (def.subheading) group.addSubHeading(def.subheading);
             const defaultValue = fallbackValue(def);
+            const extra = { help: def.help, placeholder: def.placeholder };
             switch (def.buimType) {
                 case "checkbox":
-                    group.addItem(def.label, def.key, "checkbox", defaultValue);
+                    group.addItem(
+                        def.label,
+                        def.key,
+                        "checkbox",
+                        defaultValue,
+                        extra,
+                    );
                     break;
                 case "text":
                 case "number":
@@ -1154,6 +1244,7 @@
                         def.key,
                         def.buimType,
                         defaultValue,
+                        extra,
                     );
                     break;
                 case "dropdown":
@@ -1162,6 +1253,7 @@
                         def.key,
                         def.options || {},
                         defaultValue,
+                        extra,
                     );
                     break;
                 case "slider":
@@ -1172,13 +1264,14 @@
                         defaultValue: defaultValue,
                         unit: def.unit || "",
                         format: def.format,
+                        help: def.help,
                     });
                     break;
                 case "color":
-                    group.addColor(def.label, def.key, defaultValue);
+                    group.addColor(def.label, def.key, defaultValue, extra);
                     break;
                 case "shortcut":
-                    group.addShortcut(def.label, def.key, defaultValue);
+                    group.addShortcut(def.label, def.key, defaultValue, extra);
                     break;
                 default:
                     console.error(
@@ -1186,16 +1279,9 @@
                     );
                     return false;
             }
-            const root =
-                typeof this.section.getElement === "function"
-                    ? this.section.getElement()
-                    : null;
-            const control = root
-                ? root.querySelector('[id="' + PREFIX + ":" + def.key + '"]')
-                : null;
             const row =
-                control && typeof control.closest === "function"
-                    ? control.closest(".buim-row")
+                typeof group.getRow === "function"
+                    ? group.getRow(def.key)
                     : null;
             this._rows.set(def.key, row);
             return true;
@@ -1214,10 +1300,7 @@
         }
 
         _isCustomSetting(def) {
-            return (
-                def.type !== "shortcut" &&
-                !CUSTOM_EXCLUDED_KEYS[def.key]
-            );
+            return def.type !== "shortcut" && def.affectsProfile === true;
         }
 
         _captureCustom() {
@@ -1289,6 +1372,11 @@
             this._migrateDefaults();
             for (const def of SETTINGS_SCHEMA)
                 this.cfg[def.key] = this._readStored(def);
+            if (this.cfg.trafficAltMinFt > this.cfg.trafficAltMaxFt) {
+                const min = this.cfg.trafficAltMinFt;
+                this.cfg.trafficAltMinFt = this.cfg.trafficAltMaxFt;
+                this.cfg.trafficAltMaxFt = min;
+            }
             this._loadCustomValues();
             if (this.cfg.profile === "custom") {
                 this._snapshotCustom();
@@ -1342,26 +1430,11 @@
         }
 
         _updateVisibility() {
-            const groupCounts = new Map();
             for (const def of SETTINGS_SCHEMA) {
-                const active = settingActive(def, this.cfg);
                 const row = this._rows.get(def.key);
-                if (row) row.style.display = active ? "" : "none";
-                if (active) {
-                    groupCounts.set(
-                        def.buimGroup,
-                        (groupCounts.get(def.buimGroup) || 0) + 1,
-                    );
-                }
-            }
-            for (const [id, handle] of this._groups) {
-                const groupEl =
-                    typeof handle.getElement === "function"
-                        ? handle.getElement()
-                        : null;
-                if (!groupEl) continue;
-                groupEl.style.display =
-                    (groupCounts.get(id) || 0) > 0 ? "" : "none";
+                if (!row || typeof row.setAvailability !== "function") continue;
+                const reason = settingInactiveReason(def, this.cfg);
+                row.setAvailability(reason === null, reason || "");
             }
         }
 
@@ -1411,6 +1484,20 @@
                     this.syncToBuim();
                     this._emit("profile", "custom");
                 }
+            }
+            if (key === "trafficAltMinFt" && next > this.cfg.trafficAltMaxFt) {
+                this._applySettingChange(
+                    schemaByKey.get("trafficAltMaxFt"),
+                    next,
+                );
+            } else if (
+                key === "trafficAltMaxFt" &&
+                next < this.cfg.trafficAltMinFt
+            ) {
+                this._applySettingChange(
+                    schemaByKey.get("trafficAltMinFt"),
+                    next,
+                );
             }
             this._updateVisibility();
             this._emit(key, next);

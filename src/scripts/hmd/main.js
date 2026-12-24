@@ -355,7 +355,11 @@
             return;
         }
 
-        section = new window.BUIM("Helmet Mounted Display", PREFIX);
+        section = new window.BUIM("Helmet Mounted Display", PREFIX, {
+            search: true,
+            searchPlaceholder: "Search HMD options",
+            rememberOpen: true,
+        });
         store = new HMD.ConfigStore(section);
         projection = new HMD.ProjectionService();
         draw = HMD.createDraw();

@@ -260,47 +260,6 @@
             boxBottomY = Math.max(boxBottomY, info.altY + info.altFit * 0.5);
         }
 
-        const callText = track.callsignText || "NO CALLSIGN";
-        const callSize = lay.dense ? 8 : 9;
-        const callFit = fitTextSize(
-            callText,
-            Math.max(0, lay.cornerRight - lay.cornerLeft),
-            callSize,
-        );
-        let callAbove = true;
-        let callY = 0;
-        if (callFit > 0) {
-            const aboveY = y - half - gap - callFit * 0.5;
-            if (aboveY - callFit * 0.5 >= lay.cornerTop) {
-                callY = aboveY;
-                callAbove = true;
-            } else {
-                callY = Math.min(
-                    lay.cornerBottom - callFit * 0.5,
-                    boxBottomY + gap + callFit * 0.5,
-                );
-                callAbove = false;
-            }
-            callY = clamp(
-                callY,
-                lay.cornerTop + callFit * 0.5,
-                lay.cornerBottom - callFit * 0.5,
-            );
-            const callW = callText.length * callFit * 0.62;
-            const callX = clamp(
-                x - half,
-                lay.cornerLeft,
-                Math.max(lay.cornerLeft, lay.cornerRight - callW),
-            );
-            draw.haloText(
-                ctx,
-                callText,
-                callX,
-                callY,
-                textOpt(color, callFit, "left", "bold"),
-            );
-        }
-
         if (!statusText) return;
         const tagSize = 8;
         const tagW = statusText.length * tagSize * 0.62;
@@ -309,21 +268,14 @@
             lay.cornerLeft,
             Math.max(lay.cornerLeft, lay.cornerRight - tagW),
         );
-        let tagY =
-            callFit > 0 && callAbove
-                ? callY - callFit * 0.5 - 2 - tagSize * 0.5
-                : y - half - gap - tagSize * 0.5;
-        if (info.altFit > 0 && info.altAbove && !(callFit > 0 && callAbove)) {
+        let tagY = y - half - gap - tagSize * 0.5;
+        if (info.altFit > 0 && info.altAbove) {
             tagY = Math.min(tagY, info.altY - info.altFit * 0.5 - 3 - tagSize * 0.5);
         }
         if (tagY - tagSize * 0.5 < lay.cornerTop) {
-            let belowY = boxBottomY;
-            if (callFit > 0 && !callAbove) {
-                belowY = Math.max(belowY, callY + callFit * 0.5);
-            }
             tagY = Math.min(
                 lay.cornerBottom - tagSize * 0.5,
-                belowY + gap + tagSize * 0.5,
+                boxBottomY + gap + tagSize * 0.5,
             );
         }
         tagY = clamp(

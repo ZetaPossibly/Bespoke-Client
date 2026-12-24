@@ -198,7 +198,6 @@
             hasVelocity: false,
             callsignLower: "",
             callsignText: "N/A",
-            isTraffic: false,
             stale: false,
             lostAtMs: 0,
             durationMs: 0,
@@ -233,7 +232,6 @@
         target.hasVelocity = source.hasVelocity;
         target.callsignLower = source.callsignLower;
         target.callsignText = source.callsignText;
-        target.isTraffic = source.isTraffic;
         target.stale = source.stale;
         target.rangeM = source.rangeM;
         target.horizM = source.horizM;
@@ -265,13 +263,7 @@
         track.rangeShortText = formatShortRange(track.rangeM, units);
         track.listAltText = formatShortAlt(track.relAltFt, arrow);
         const rel = Math.round(track.relBearingDeg);
-        track.cueText =
-            "TRACK " +
-            track.callsignText +
-            " " +
-            (rel > 0 ? "+" : "") +
-            rel +
-            "°";
+        track.cueText = "TRACK " + (rel > 0 ? "+" : "") + rel + "°";
     }
 
     function trackLess(a, b, mode) {
@@ -538,23 +530,19 @@
         _getFilters(cfg) {
             const includeRaw = cfg.trafficCallsignInclude || "";
             const excludeRaw = cfg.trafficCallsignExclude || "";
-            const aircraftRaw = cfg.trafficAircraftInclude || "";
             const cache = this._filterCache;
             if (
                 cache &&
                 cache.includeRaw === includeRaw &&
-                cache.excludeRaw === excludeRaw &&
-                cache.aircraftRaw === aircraftRaw
+                cache.excludeRaw === excludeRaw
             ) {
                 return cache;
             }
             const next = {
                 includeRaw: includeRaw,
                 excludeRaw: excludeRaw,
-                aircraftRaw: aircraftRaw,
                 include: parsePatternList(includeRaw),
                 exclude: parsePatternList(excludeRaw),
-                aircraft: parsePatternList(aircraftRaw),
             };
             if (!cache || cache.includeRaw !== includeRaw) {
                 this._autoOff = false;
@@ -709,10 +697,7 @@
                 finiteNum(cfg.trafficAltMinFt, -10000),
                 finiteNum(cfg.trafficAltMaxFt, 10000),
             );
-            const normalAgeMs = clamp(finiteNum(cfg.trafficMaxAgeSec, 3.5), 0.5, 60) * 1000;
-            const adsbAgeMs = clamp(finiteNum(cfg.trafficAdsbMaxAgeSec, 15), 1, 300) * 1000;
-            const allowAdsb = cfg.trafficShowAdsb !== false;
-            const hideGround = cfg.trafficHideGround === true;
+            const maxAgeMs = clamp(finiteNum(cfg.trafficMaxAgeSec, 3.5), 0.5, 60) * 1000;
             const candidates = this._candidates;
             let poolIndex = 0;
             let passCount = 0;
@@ -750,21 +735,7 @@
                     if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt)) {
                         continue;
                     }
-                    const isTraffic = !!(
-                        user.isTraffic ||
-                        (lastUpdate && lastUpdate.ad)
-                    );
-                    if (isTraffic && !allowAdsb) continue;
-                    if (
-                        hideGround &&
-                        isTraffic &&
-                        lastUpdate.st &&
-                        lastUpdate.st.gr
-                    ) {
-                        continue;
-                    }
                     const ageMs = Math.max(0, serverNow - updatedAt);
-                    const maxAgeMs = isTraffic ? adsbAgeMs : normalAgeMs;
                     if (ageMs > maxAgeMs) continue;
 
                     const callsign =
@@ -776,25 +747,6 @@
                     ) {
                         continue;
                     }
-                    const aircraftName =
-                        typeof user.aircraftName === "string" && user.aircraftName
-                            ? user.aircraftName
-                            : "unknown";
-                    const aircraftId =
-                        user.aircraft === undefined || user.aircraft === null
-                            ? ""
-                            : String(user.aircraft);
-                    if (filters.aircraft.length > 0) {
-                        const nameLower = aircraftName.toLowerCase();
-                        const idLower = aircraftId.toLowerCase();
-                        if (
-                            !matchesList(filters.aircraft, nameLower) &&
-                            !matchesList(filters.aircraft, idLower)
-                        ) {
-                            continue;
-                        }
-                    }
-
                     const track = this._getPoolTrack(poolIndex);
                     track.id = id;
                     track.lla[0] = lat;
@@ -802,7 +754,6 @@
                     track.lla[2] = alt;
                     track.callsignLower = callsignLower;
                     track.callsignText = callsign || "N/A";
-                    track.isTraffic = isTraffic;
                     track.stale = ageMs > maxAgeMs * 0.6;
                     track.occluded = false;
                     this._readTargetVelocity(track, user);
@@ -891,8 +842,7 @@
                     entry.ghostStart[1] = entry.ghost.lla[1];
                     entry.ghostStart[2] = entry.ghost.lla[2];
                     entry.lostAtMs = nowMs;
-                    entry.durationMs =
-                        (entry.ghost.isTraffic ? ghostSec * 2 : ghostSec) * 1000;
+                    entry.durationMs = ghostSec * 1000;
                     entry.ghostActive = true;
                 }
                 if (nowMs - entry.lostAtMs > entry.durationMs) {
