@@ -96,6 +96,33 @@
             return node;
         }
 
+        const ICONS = {
+            chevron: ["M9 6l6 6-6 6"],
+            close: ["M6 6l12 12", "M18 6 6 18"],
+            search: ["M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z", "M21 21l-4.3-4.3"],
+        };
+
+        function createIcon(name, className = "buim-icon") {
+            const ns = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(ns, "svg");
+            svg.setAttribute("viewBox", "0 0 24 24");
+            svg.setAttribute("class", className);
+            svg.setAttribute("aria-hidden", "true");
+            svg.setAttribute("focusable", "false");
+            for (const d of ICONS[name]) {
+                const path = document.createElementNS(ns, "path");
+                path.setAttribute("d", d);
+                path.setAttribute("fill", "none");
+                path.setAttribute("stroke", "currentColor");
+                path.setAttribute("stroke-width", "1.5");
+                path.setAttribute("stroke-linecap", "round");
+                path.setAttribute("stroke-linejoin", "round");
+                path.setAttribute("vector-effect", "non-scaling-stroke");
+                svg.appendChild(path);
+            }
+            return svg;
+        }
+
         function createDiscordIcon() {
             const ns = "http://www.w3.org/2000/svg";
             const svg = document.createElementNS(ns, "svg");
@@ -119,6 +146,26 @@
             });
         }
 
+        function setDisclosure(header, body, arrow, open) {
+            body.classList.toggle("open", open);
+            arrow.classList.toggle("is-open", open);
+            header.setAttribute("aria-expanded", String(open));
+        }
+
+        function makeDisclosure(header, onToggle) {
+            header.tabIndex = 0;
+            header.setAttribute("role", "button");
+            header.setAttribute("aria-expanded", "false");
+            header.addEventListener("click", onToggle);
+            header.addEventListener("keydown", (e) => {
+                if (e.target !== header) return;
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                e.stopPropagation();
+                onToggle();
+            });
+        }
+
         function normalizeHex(raw) {
             const match = /^#?([0-9a-f]{6})$/i.exec(String(raw ?? "").trim());
             return match ? "#" + match[1].toLowerCase() : null;
@@ -126,11 +173,9 @@
 
         function injectStyles() {
             if (document.getElementById("buim-styles") || MENU_STYLES === null) return;
-            const style = el("style", {
-                id: "buim-styles",
-                textContent: MENU_STYLES,
-            });
-            document.head.appendChild(style);
+            document.head.appendChild(
+                el("style", { id: "buim-styles", textContent: MENU_STYLES }),
+            );
             _pendingIntro?.();
             _pendingIntro = null;
         }
@@ -723,6 +768,7 @@
             #containers = new Map();
             #bodyState = null;
             #sectionArrow = null;
+            #sectionHeader = null;
             #defaults = [];
             #controls = new Map();
             #bodyEl = null;
@@ -768,11 +814,15 @@
             }
 
             #buildSection() {
-                // Enable checkbox — stop click from bubbling so toggle still fires
+                // Enable switch — stop click bubbling so it does not toggle the section
                 this.#enableCheckbox = el("input", {
                     type: "checkbox",
                     className: "buim-enable-checkbox",
                 });
+                this.#enableCheckbox.setAttribute(
+                    "aria-label",
+                    `Enable ${this.#name}`,
+                );
                 this.#enableCheckbox.checked = Store.getBool(
                     this.#key("Enabled"),
                     true,
@@ -785,6 +835,7 @@
                 this.#enableCheckbox.addEventListener("change", (e) => {
                     e.stopPropagation(); // don't collapse the section
                     Store.set(this.#key("Enabled"), e.target.checked);
+                    this.#sectionEl.classList.toggle("is-off", !e.target.checked);
                     _emitter.emit(`${this.#prefix}:toggle`, e.target.checked);
                 });
 
@@ -794,10 +845,10 @@
                     this.#name,
                 );
 
-                const arrow = el("span", {
-                    className: "buim-section-arrow",
-                    textContent: "▸",
-                });
+                const arrow = createIcon(
+                    "chevron",
+                    "buim-icon buim-chevron buim-section-arrow",
+                );
                 this.#sectionArrow = arrow;
 
                 const header = el(
@@ -807,6 +858,7 @@
                     title,
                     arrow,
                 );
+                this.#sectionHeader = header;
 
                 this.#bodyEl = el("div", { className: "buim-section-body" });
                 this.#bodyState = {
@@ -816,8 +868,9 @@
                 this.#containers.set(this.#bodyEl, this.#bodyState);
 
                 const resetBtn = el("button", {
+                    type: "button",
                     className: "buim-btn buim-btn-reset",
-                    textContent: "RESET & REFRESH",
+                    textContent: "Reset & refresh",
                 });
                 resetBtn.addEventListener("click", () => this.#resetDefaults());
 
@@ -829,14 +882,18 @@
                     header,
                     this.#bodyEl,
                 );
+                this.#sectionEl.classList.toggle(
+                    "is-off",
+                    !this.#enableCheckbox.checked,
+                );
                 this.#sectionEl.style.setProperty(
                     "--buim-section-index",
                     String(_sectionCount++),
                 );
 
-                header.addEventListener("click", () => {
-                    const open = this.#bodyEl.classList.toggle("open");
-                    arrow.textContent = open ? "▾" : "▸";
+                makeDisclosure(header, () => {
+                    const open = !this.#bodyEl.classList.contains("open");
+                    setDisclosure(header, this.#bodyEl, arrow, open);
                     if (this.#rememberOpen) {
                         Store.set(
                             this.#key("panelOpen"),
@@ -891,10 +948,12 @@
                 const stored = Store.get(this.#key("panelOpen"));
                 if (stored !== "true" && stored !== "false") return;
                 const open = stored === "true";
-                this.#bodyEl.classList.toggle("open", open);
-                if (this.#sectionArrow) {
-                    this.#sectionArrow.textContent = open ? "▾" : "▸";
-                }
+                setDisclosure(
+                    this.#sectionHeader,
+                    this.#bodyEl,
+                    this.#sectionArrow,
+                    open,
+                );
             }
 
             #installSearch() {
@@ -917,6 +976,9 @@
                 stopKeyPropagation(input);
                 input.addEventListener("input", () =>
                     this.#setSearch(input.value),
+                );
+                wrap.appendChild(
+                    createIcon("search", "buim-icon buim-search-icon"),
                 );
                 wrap.appendChild(input);
                 const empty = el("div", {
@@ -1022,12 +1084,11 @@
             }
 
             #setGroupOpen(info, open) {
-                if (info.body.classList.contains("open") !== open) {
-                    info.body.classList.toggle("open", open);
-                }
-                const arrow = open ? "▾" : "▸";
-                if (info.arrow.textContent !== arrow) {
-                    info.arrow.textContent = arrow;
+                if (
+                    info.body.classList.contains("open") !== open ||
+                    info.header.getAttribute("aria-expanded") !== String(open)
+                ) {
+                    setDisclosure(info.header, info.body, info.arrow, open);
                 }
             }
 
@@ -1349,6 +1410,7 @@
                 const stored = Store.getOrDefault(key, defaultValue);
 
                 const btn = el("button", {
+                    type: "button",
                     id: key,
                     className: "buim-shortcut-btn",
                     textContent: formatShortcut(stored),
@@ -1368,12 +1430,15 @@
                     btn.classList.remove("listening");
                 };
 
-                const clearBtn = el("button", {
-                    type: "button",
-                    className: "buim-shortcut-clear",
-                    textContent: "×",
-                    title: "Clear keybind",
-                });
+                const clearBtn = el(
+                    "button",
+                    {
+                        type: "button",
+                        className: "buim-shortcut-clear",
+                        title: "Clear keybind",
+                    },
+                    createIcon("close"),
+                );
                 clearBtn.setAttribute("aria-label", "Clear keybind");
 
                 clearBtn.addEventListener("click", (e) => {
@@ -1504,6 +1569,13 @@
                 input.value = String(initial);
                 stopKeyPropagation(input);
 
+                const setFill = (value) => {
+                    const ratio = max > min ? (value - min) / (max - min) : 0;
+                    const percent = Math.min(100, Math.max(0, ratio * 100));
+                    input.style.setProperty("--buim-fill", `${percent}%`);
+                };
+                setFill(initial);
+
                 const readout = el("span", {
                     className: "buim-range-value",
                     textContent: fmt(initial),
@@ -1519,6 +1591,7 @@
                 const render = (value) => {
                     const n = parse(value);
                     input.value = String(n);
+                    setFill(n);
                     readout.textContent = fmt(n);
                 };
 
@@ -1529,11 +1602,13 @@
                 input.addEventListener("input", () => {
                     const value = parse(input.value);
                     Store.set(key, value);
+                    setFill(value);
                     readout.textContent = fmt(value);
                 });
                 input.addEventListener("change", () => {
                     const value = parse(input.value);
                     Store.set(key, value);
+                    setFill(value);
                     readout.textContent = fmt(value);
                     _emitter.emit(`${key}:change`, String(value));
                 });
@@ -1629,10 +1704,10 @@
                     : undefined;
                 const initialOpen =
                     typeof stored === "boolean" ? stored : !!open;
-                const arrow = el("span", {
-                    className: "buim-group-arrow",
-                    textContent: initialOpen ? "▾" : "▸",
-                });
+                const arrow = createIcon(
+                    "chevron",
+                    "buim-icon buim-chevron buim-group-arrow",
+                );
                 const titleEl = el("span", {
                     className: "buim-group-title",
                     textContent: title,
@@ -1643,10 +1718,7 @@
                     arrow,
                     titleEl,
                 );
-                const groupBody = el("div", {
-                    className:
-                        "buim-group-body" + (initialOpen ? " open" : ""),
-                });
+                const groupBody = el("div", { className: "buim-group-body" });
                 const groupEl = el(
                     "div",
                     { className: "buim-group" },
@@ -1672,9 +1744,9 @@
                 this.#groups.push(info);
                 this.#containers.set(groupBody, info);
 
-                header.addEventListener("click", () => {
-                    const isOpen = groupBody.classList.toggle("open");
-                    arrow.textContent = isOpen ? "▾" : "▸";
+                makeDisclosure(header, () => {
+                    const isOpen = !groupBody.classList.contains("open");
+                    setDisclosure(header, groupBody, arrow, isOpen);
                     if (this.#searchQuery.length > 0) return;
                     info.userOpen = isOpen;
                     if (this.#rememberOpen) {
@@ -1682,6 +1754,7 @@
                         this.#saveOpenPrefs();
                     }
                 });
+                setDisclosure(header, groupBody, arrow, initialOpen);
 
                 this.#appendRow(this.#bodyEl, groupEl);
 
@@ -1837,6 +1910,7 @@
                 const value = !!enabled;
                 Store.set(this.#key("Enabled"), value);
                 this.#enableCheckbox.checked = value;
+                this.#sectionEl.classList.toggle("is-off", !value);
                 _emitter.emit(`${this.#prefix}:toggle`, value);
                 return this;
             }
