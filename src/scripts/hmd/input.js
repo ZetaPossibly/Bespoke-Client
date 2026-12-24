@@ -115,8 +115,8 @@
             const rect = canvas.getBoundingClientRect();
             const id = traffic.hitTest(e.clientX - rect.left, e.clientY - rect.top);
             if (id !== null && id !== undefined) {
-                if (typeof traffic.selectById === "function") traffic.selectById(id);
-                disarmPointer();
+                if (typeof traffic.toggleById === "function") traffic.toggleById(id);
+                else if (typeof traffic.selectById === "function") traffic.selectById(id);
             }
         }
 

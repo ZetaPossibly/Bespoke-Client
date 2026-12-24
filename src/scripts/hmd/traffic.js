@@ -68,15 +68,16 @@
         return true;
     }
 
-    function buildWildcard(pattern) {
-        let source = "^";
+    function buildWildcard(pattern, exact) {
+        let source = exact ? "^" : "";
         for (let i = 0; i < pattern.length; i++) {
             const ch = pattern.charAt(i);
             if (ch === "*") source += ".*";
             else if (ch === "?") source += ".";
             else source += ch.replace(WILDCARD_ESCAPE, "\\$&");
         }
-        return new RegExp(source + "$");
+        if (exact) source += "$";
+        return new RegExp(source);
     }
 
     function parsePatternList(raw) {
@@ -100,7 +101,11 @@
             if (lower.length === 0) {
                 patterns.push({ kind: "empty", lower: "", regex: null });
             } else if (lower.indexOf("*") >= 0 || lower.indexOf("?") >= 0) {
-                patterns.push({ kind: "wildcard", lower: lower, regex: buildWildcard(lower) });
+                patterns.push({
+                    kind: "wildcard",
+                    lower: lower,
+                    regex: buildWildcard(lower, exact),
+                });
             } else if (exact) {
                 patterns.push({ kind: "exact", lower: lower, regex: null });
             } else {
@@ -141,27 +146,36 @@
         return false;
     }
 
-    function formatRange(rangeM, units, short) {
+    function matchesInclude(filters, callsignLower) {
+        return filters.include.length === 0 || matchesList(filters.include, callsignLower);
+    }
+
+    function formatShortRange(rangeM, units) {
         if (!Number.isFinite(rangeM)) return "N/A";
         if (units === "nm") {
             const nm = rangeM * NM_PER_M;
-            if (short) {
-                return (nm < 10 ? nm.toFixed(1) : String(Math.round(nm))) + "nm";
-            }
-            return nm.toFixed(1) + " nm";
+            return (nm < 10 ? nm.toFixed(1) : String(Math.round(nm))) + "nm";
         }
         const km = rangeM / 1000;
-        if (short) {
-            return (km < 10 ? km.toFixed(1) : String(Math.round(km))) + "km";
-        }
-        if (rangeM < 1000) return Math.round(rangeM) + " m";
-        return km.toFixed(1) + " km";
+        return (km < 10 ? km.toFixed(1) : String(Math.round(km))) + "km";
     }
 
-    function formatRelAlt(relAltFt) {
+    function formatRangeKm(rangeM) {
+        if (!Number.isFinite(rangeM)) return "N/A";
+        return (rangeM / 1000).toFixed(1) + " km";
+    }
+
+    function formatRelAltKm(relAltFt) {
         if (!Number.isFinite(relAltFt)) return "N/A";
-        const rounded = Math.round(relAltFt);
-        return (rounded > 0 ? "+" : "") + rounded + " ft";
+        let text = (relAltFt / METERS_TO_FEET / 1000).toFixed(1);
+        if (text === "-0.0") text = "0.0";
+        return text + " km";
+    }
+
+    function formatSpeedMps(speedMps) {
+        return Number.isFinite(speedMps)
+            ? Math.round(speedMps) + " m/s"
+            : "N/A";
     }
 
     function formatShortAlt(relAltFt, arrow) {
@@ -174,16 +188,6 @@
         return sign + rounded + arrow;
     }
 
-    function formatClosure(closureKts) {
-        if (!Number.isFinite(closureKts)) return "N/A";
-        const rounded = Math.round(closureKts);
-        return (rounded > 0 ? "+" : "") + rounded + " kts";
-    }
-
-    function formatTas(tasKts) {
-        return Number.isFinite(tasKts) ? Math.round(tasKts) + " kts" : "N/A";
-    }
-
     function createTrack() {
         return {
             id: "",
@@ -194,11 +198,8 @@
             hasVelocity: false,
             callsignLower: "",
             callsignText: "N/A",
-            aircraftName: "unknown",
             isTraffic: false,
             stale: false,
-            tasKts: NaN,
-            isGhost: false,
             lostAtMs: 0,
             durationMs: 0,
             rangeM: 0,
@@ -208,16 +209,15 @@
             elevationDeg: 0,
             relAltFt: 0,
             verticalTrendFpm: 0,
+            groundSpeedMps: NaN,
             closureKts: NaN,
             viewAngleDeg: 0,
             occluded: false,
             rangeText: "",
-            rangeShortText: "",
+            speedText: "",
             relAltText: "",
-            closureText: "",
-            tasText: "",
+            rangeShortText: "",
             listAltText: "",
-            softLabel: "",
             cueText: "",
         };
     }
@@ -233,10 +233,8 @@
         target.hasVelocity = source.hasVelocity;
         target.callsignLower = source.callsignLower;
         target.callsignText = source.callsignText;
-        target.aircraftName = source.aircraftName;
         target.isTraffic = source.isTraffic;
         target.stale = source.stale;
-        target.tasKts = source.tasKts;
         target.rangeM = source.rangeM;
         target.horizM = source.horizM;
         target.bearingDeg = source.bearingDeg;
@@ -244,18 +242,16 @@
         target.elevationDeg = source.elevationDeg;
         target.relAltFt = source.relAltFt;
         target.verticalTrendFpm = source.verticalTrendFpm;
+        target.groundSpeedMps = source.groundSpeedMps;
         target.closureKts = source.closureKts;
         target.viewAngleDeg = source.viewAngleDeg;
         target.occluded = source.occluded;
         target.rangeText = source.rangeText;
-        target.rangeShortText = source.rangeShortText;
+        target.speedText = source.speedText;
         target.relAltText = source.relAltText;
-        target.closureText = source.closureText;
-        target.tasText = source.tasText;
+        target.rangeShortText = source.rangeShortText;
         target.listAltText = source.listAltText;
-        target.softLabel = source.softLabel;
         target.cueText = source.cueText;
-        target.isGhost = false;
     }
 
     function refreshTrackText(track, cfg) {
@@ -263,16 +259,19 @@
         const roundedTrend = Math.round(track.verticalTrendFpm);
         const arrow =
             roundedTrend > 100 ? "↑" : roundedTrend < -100 ? "↓" : "";
-        const arrowSpace = arrow ? " " + arrow : "";
-        track.rangeText = formatRange(track.rangeM, units, false);
-        track.rangeShortText = formatRange(track.rangeM, units, true);
-        track.relAltText = formatRelAlt(track.relAltFt) + arrowSpace;
-        track.closureText = formatClosure(track.closureKts);
-        track.tasText = formatTas(track.tasKts);
+        track.rangeText = formatRangeKm(track.rangeM);
+        track.speedText = formatSpeedMps(track.groundSpeedMps);
+        track.relAltText = formatRelAltKm(track.relAltFt);
+        track.rangeShortText = formatShortRange(track.rangeM, units);
         track.listAltText = formatShortAlt(track.relAltFt, arrow);
-        track.softLabel = track.callsignText + " " + track.rangeShortText;
         const rel = Math.round(track.relBearingDeg);
-        track.cueText = "TRACK " + (rel > 0 ? "+" : "") + rel + "°";
+        track.cueText =
+            "TRACK " +
+            track.callsignText +
+            " " +
+            (rel > 0 ? "+" : "") +
+            rel +
+            "°";
     }
 
     function trackLess(a, b, mode) {
@@ -318,19 +317,18 @@
             this.tracks = [];
             this._pool = [];
             this._candidates = [];
-            this.designatedId = null;
+            this._entries = new Map();
+            this.designatedTracks = [];
             this.designated = null;
             this.designatedLost = false;
-            this._lastSeen = createTrack();
-            this.ghost = this._lastSeen;
-            this._ghostActive = false;
-            this._ghostStart = [0, 0, 0];
-            this._designatedOrderIndex = -1;
+            this._navCursorId = null;
+            this._suppressed = new Set();
+            this._autoOff = false;
+            this._autoActive = false;
             this._lastEvalMs = -Infinity;
             this._lastOcclusionMs = -Infinity;
+            this._occlusionCursor = 0;
             this._filterCache = null;
-            this._occlusionId = null;
-            this._occlusionValue = false;
             this._ownLla = [0, 0, 0];
             this._ownVel = [0, 0, 0];
             this._heading = 0;
@@ -342,19 +340,19 @@
 
         reset() {
             this.tracks.length = 0;
-            this.designatedId = null;
+            this._entries.clear();
+            this.designatedTracks.length = 0;
             this.designated = null;
             this.designatedLost = false;
-            this._lastSeen.hasData = false;
-            this._lastSeen.isGhost = false;
-            this._ghostActive = false;
-            this._designatedOrderIndex = -1;
+            this._navCursorId = null;
+            this._suppressed.clear();
+            this._autoOff = false;
+            this._autoActive = false;
             this._lastEvalMs = -Infinity;
             this._lastOcclusionMs = -Infinity;
+            this._occlusionCursor = 0;
             this.screenRects.length = 0;
             this._filterCache = null;
-            this._occlusionId = null;
-            this._occlusionValue = false;
         }
 
         beginScreenRects() {
@@ -391,46 +389,100 @@
             return null;
         }
 
+        _ensureEntry(id) {
+            let entry = this._entries.get(id);
+            if (!entry) {
+                entry = {
+                    id: id,
+                    auto: false,
+                    manual: false,
+                    track: null,
+                    ghost: createTrack(),
+                    hasGhost: false,
+                    ghostActive: false,
+                    ghostStart: [0, 0, 0],
+                    lostAtMs: 0,
+                    durationMs: 0,
+                    lost: false,
+                    occluded: false,
+                    orderIndex: -1,
+                };
+                this._entries.set(id, entry);
+            }
+            return entry;
+        }
+
+        _publishDesignations() {
+            const list = this.designatedTracks;
+            list.length = 0;
+            for (const entry of this._entries.values()) {
+                if (entry.track) list.push(entry);
+            }
+            const first = list.length > 0 ? list[0] : null;
+            this.designated = first ? first.track : null;
+            this.designatedLost = first ? first.lost : false;
+        }
+
+        isDesignated(id) {
+            return this._entries.has(String(id));
+        }
+
         selectById(id) {
             if (id === null || id === undefined) return false;
             const key = String(id);
             for (let i = 0; i < this.tracks.length; i++) {
                 const track = this.tracks[i];
-                if (track.id === key) {
-                    this.designatedId = key;
-                    this.designated = track;
-                    this.designatedLost = false;
-                    this._designatedOrderIndex = i;
-                    this._ghostActive = false;
-                    this._occlusionId = null;
-                    this._occlusionValue = false;
-                    this.designated.occluded = false;
-                    copyTrackState(track, this._lastSeen);
-                    this._lastSeen.hasData = true;
-                    return true;
-                }
+                if (track.id !== key) continue;
+                this._suppressed.delete(key);
+                const entry = this._ensureEntry(key);
+                entry.manual = true;
+                entry.track = track;
+                entry.lost = false;
+                entry.ghostActive = false;
+                entry.orderIndex = i;
+                copyTrackState(track, entry.ghost);
+                entry.hasGhost = true;
+                track.occluded = entry.occluded;
+                this._navCursorId = key;
+                this._publishDesignations();
+                return true;
             }
             return false;
+        }
+
+        toggleById(id) {
+            if (id === null || id === undefined) return false;
+            const key = String(id);
+            if (this._entries.has(key)) {
+                this._entries.delete(key);
+                if (this._autoActive) this._suppressed.add(key);
+                this._publishDesignations();
+                return true;
+            }
+            return this.selectById(key);
         }
 
         cycle(step) {
             const count = this.tracks.length;
             if (count === 0) return false;
             const direction = step < 0 ? -1 : 1;
-            let index = -1;
-            for (let i = 0; i < count; i++) {
-                if (this.tracks[i].id === this.designatedId) {
-                    index = i;
-                    break;
+            let start = -1;
+            if (this._navCursorId !== null) {
+                for (let i = 0; i < count; i++) {
+                    if (this.tracks[i].id === this._navCursorId) {
+                        start = i;
+                        break;
+                    }
                 }
             }
-            const next =
-                index >= 0
-                    ? (index + direction + count) % count
-                    : direction > 0
-                      ? 0
-                      : count - 1;
-            return this.selectById(this.tracks[next].id);
+            if (start < 0) start = direction > 0 ? -1 : 0;
+            for (let n = 1; n <= count; n++) {
+                const index = ((start + direction * n) % count + count) % count;
+                const track = this.tracks[index];
+                if (this._entries.has(track.id)) continue;
+                return this.selectById(track.id);
+            }
+            return false;
         }
 
         selectNearest() {
@@ -445,6 +497,7 @@
             ) {
                 for (let i = 0; i < this.screenRects.length; i++) {
                     const rect = this.screenRects[i];
+                    if (this._entries.has(rect.id)) continue;
                     const dx = rect.x + rect.w / 2 - this._viewCenterX;
                     const dy = rect.y + rect.h / 2 - this._viewCenterY;
                     const distSq = dx * dx + dy * dy;
@@ -462,6 +515,7 @@
                 let bestAngle = Infinity;
                 for (let i = 0; i < count; i++) {
                     const track = this.tracks[i];
+                    if (this._entries.has(track.id)) continue;
                     if (track.viewAngleDeg < bestAngle) {
                         bestAngle = track.viewAngleDeg;
                         bestId = track.id;
@@ -472,15 +526,13 @@
         }
 
         clearDesignation() {
-            this.designatedId = null;
-            this.designated = null;
-            this.designatedLost = false;
-            this._ghostActive = false;
-            this._lastSeen.hasData = false;
-            this._lastSeen.isGhost = false;
-            this._designatedOrderIndex = -1;
-            this._occlusionId = null;
-            this._occlusionValue = false;
+            this._entries.clear();
+            this._suppressed.clear();
+            this._navCursorId = null;
+            this._autoActive = false;
+            this._autoOff = true;
+            this._occlusionCursor = 0;
+            this._publishDesignations();
         }
 
         _getFilters(cfg) {
@@ -504,6 +556,10 @@
                 exclude: parsePatternList(excludeRaw),
                 aircraft: parsePatternList(aircraftRaw),
             };
+            if (!cache || cache.includeRaw !== includeRaw) {
+                this._autoOff = false;
+                this._suppressed.clear();
+            }
             this._filterCache = next;
             return next;
         }
@@ -569,7 +625,8 @@
             track.verticalTrendFpm = track.hasVelocity
                 ? track.veAlt * 1000 * FPM_PER_MPS
                 : 0;
-            if (!track.hasVelocity || range < 1e-3) {
+            if (!track.hasVelocity) {
+                track.groundSpeedMps = NaN;
                 track.closureKts = NaN;
                 return;
             }
@@ -577,6 +634,11 @@
             const tgtEast = track.veLon * 1000 * M_PER_DEG * cosLat;
             const tgtNorth = track.veLat * 1000 * M_PER_DEG;
             const tgtUp = track.veAlt * 1000;
+            track.groundSpeedMps = Math.hypot(tgtEast, tgtNorth, tgtUp);
+            if (range < 1e-3) {
+                track.closureKts = NaN;
+                return;
+            }
             const relEast = ownVel[0] - tgtEast;
             const relNorth = ownVel[1] - tgtNorth;
             const relUp = ownVel[2] - tgtUp;
@@ -714,12 +776,6 @@
                     ) {
                         continue;
                     }
-                    if (
-                        filters.include.length > 0 &&
-                        !matchesList(filters.include, callsignLower)
-                    ) {
-                        continue;
-                    }
                     const aircraftName =
                         typeof user.aircraftName === "string" && user.aircraftName
                             ? user.aircraftName
@@ -746,15 +802,8 @@
                     track.lla[2] = alt;
                     track.callsignLower = callsignLower;
                     track.callsignText = callsign || "N/A";
-                    track.aircraftName = aircraftName;
                     track.isTraffic = isTraffic;
                     track.stale = ageMs > maxAgeMs * 0.6;
-                    const tasRaw = lastUpdate.st ? lastUpdate.st.as : undefined;
-                    track.tasKts =
-                        typeof tasRaw === "number" && Number.isFinite(tasRaw)
-                            ? tasRaw
-                            : NaN;
-                    track.isGhost = false;
                     track.occluded = false;
                     this._readTargetVelocity(track, user);
                     this._computeGeometry(track);
@@ -782,93 +831,116 @@
                 tracks[pos] = track;
             }
             tracks.length = passCount;
+            this._syncDesignations(nowMs, cfg, filters);
+        }
 
-            let liveDesignated = null;
-            let liveDesignatedIndex = -1;
-            if (this.designatedId !== null) {
-                for (let i = 0; i < tracks.length; i++) {
-                    if (tracks[i].id === this.designatedId) {
-                        liveDesignated = tracks[i];
-                        liveDesignatedIndex = i;
+        _syncDesignations(nowMs, cfg, filters) {
+            const autoDesignate = !this._autoOff;
+            this._autoActive = autoDesignate;
+            const tracks = this.tracks;
+            const liveIndexById = this._liveIndexById || (this._liveIndexById = new Map());
+            liveIndexById.clear();
+            for (let i = 0; i < tracks.length; i++) {
+                const track = tracks[i];
+                track.occluded = false;
+                liveIndexById.set(track.id, i);
+                if (
+                    autoDesignate &&
+                    !this._suppressed.has(track.id) &&
+                    matchesInclude(filters, track.callsignLower)
+                ) {
+                    const entry = this._ensureEntry(track.id);
+                    entry.auto = true;
+                }
+            }
+            const expired = this._expired || (this._expired = []);
+            expired.length = 0;
+            for (const [id, entry] of this._entries) {
+                const liveIndex = liveIndexById.get(id);
+                const live = liveIndex === undefined ? null : tracks[liveIndex];
+                if (entry.auto) {
+                    const allowed =
+                        autoDesignate &&
+                        !this._suppressed.has(id) &&
+                        (!live || matchesInclude(filters, live.callsignLower));
+                    if (!allowed) {
+                        entry.auto = false;
+                        if (!entry.manual) {
+                            this._entries.delete(id);
+                            continue;
+                        }
+                    }
+                }
+                if (live) {
+                    entry.track = live;
+                    entry.lost = false;
+                    entry.ghostActive = false;
+                    entry.orderIndex = liveIndex;
+                    copyTrackState(live, entry.ghost);
+                    entry.hasGhost = true;
+                    live.occluded = entry.occluded;
+                    continue;
+                }
+                if (!entry.hasGhost) {
+                    this._entries.delete(id);
+                    continue;
+                }
+                if (!entry.ghostActive) {
+                    const ghostSec = clamp(finiteNum(cfg.trafficGhostSec, 3), 2, 5);
+                    entry.ghostStart[0] = entry.ghost.lla[0];
+                    entry.ghostStart[1] = entry.ghost.lla[1];
+                    entry.ghostStart[2] = entry.ghost.lla[2];
+                    entry.lostAtMs = nowMs;
+                    entry.durationMs =
+                        (entry.ghost.isTraffic ? ghostSec * 2 : ghostSec) * 1000;
+                    entry.ghostActive = true;
+                }
+                if (nowMs - entry.lostAtMs > entry.durationMs) {
+                    expired.push(entry);
+                    this._entries.delete(id);
+                    continue;
+                }
+                this._updateEntryGhost(entry, nowMs);
+                this._computeGeometry(entry.ghost);
+                entry.ghost.occluded = entry.occluded;
+                refreshTrackText(entry.ghost, cfg);
+                entry.track = entry.ghost;
+                entry.lost = true;
+            }
+            let hasAuto = false;
+            for (const entry of this._entries.values()) {
+                if (entry.auto) {
+                    hasAuto = true;
+                    break;
+                }
+            }
+            if (expired.length > 0 && cfg.trafficAutoNext === true && !hasAuto) {
+                for (let i = 0; i < expired.length; i++) {
+                    const start = Math.max(0, expired[i].orderIndex);
+                    for (let n = 0; n < tracks.length; n++) {
+                        const candidate = tracks[(start + n) % tracks.length];
+                        if (this._entries.has(candidate.id)) continue;
+                        this.selectById(candidate.id);
                         break;
                     }
                 }
             }
-
-            if (liveDesignated) {
-                this.designated = liveDesignated;
-                this.designatedLost = false;
-                this._ghostActive = false;
-                this._designatedOrderIndex = liveDesignatedIndex;
-                liveDesignated.occluded =
-                    this._occlusionId === liveDesignated.id
-                        ? this._occlusionValue
-                        : false;
-                copyTrackState(liveDesignated, this._lastSeen);
-                this._lastSeen.hasData = true;
-                return;
-            }
-
-            if (this.designatedId === null) {
-                this.designated = null;
-                this.designatedLost = false;
-                this._ghostActive = false;
-                this._lastSeen.hasData = false;
-                this._lastSeen.isGhost = false;
-                this._designatedOrderIndex = -1;
-                return;
-            }
-
-            const ghost = this._lastSeen;
-            if (!this._ghostActive) {
-                if (!ghost.hasData) {
-                    this.clearDesignation();
-                    return;
-                }
-                const ghostSec = clamp(finiteNum(cfg.trafficGhostSec, 3), 2, 5);
-                this._ghostStart[0] = ghost.lla[0];
-                this._ghostStart[1] = ghost.lla[1];
-                this._ghostStart[2] = ghost.lla[2];
-                ghost.lostAtMs = nowMs;
-                ghost.durationMs = (ghost.isTraffic ? ghostSec * 2 : ghostSec) * 1000;
-                ghost.isGhost = true;
-                this._ghostActive = true;
-            }
-            if (nowMs - ghost.lostAtMs > ghost.durationMs) {
-                this._expireGhost(cfg);
-                return;
-            }
-            this._updateGhost(nowMs);
-            this._computeGeometry(ghost);
-            refreshTrackText(ghost, cfg);
-            this.designated = ghost;
-            this.designatedLost = true;
+            this._publishDesignations();
         }
 
-        _expireGhost(cfg) {
-            const ghost = this._lastSeen;
-            const orderIndex = this._designatedOrderIndex;
-            this._ghostActive = false;
-            ghost.isGhost = false;
-            ghost.hasData = false;
-            this.designated = null;
-            this.designatedLost = false;
-            if (cfg.trafficAutoNext === true && this.tracks.length > 0) {
-                let index = orderIndex;
-                if (!(index >= 0 && index < this.tracks.length)) index = 0;
-                if (this.selectById(this.tracks[index].id)) return;
-            }
-            this.designatedId = null;
-            this._designatedOrderIndex = -1;
+        _updateEntryGhost(entry, nowMs) {
+            if (!entry.ghostActive) return;
+            const ghost = entry.ghost;
+            const dt = Math.max(0, nowMs - entry.lostAtMs);
+            ghost.lla[0] = entry.ghostStart[0] + ghost.veLat * dt;
+            ghost.lla[1] = entry.ghostStart[1] + ghost.veLon * dt;
+            ghost.lla[2] = entry.ghostStart[2] + ghost.veAlt * dt;
         }
 
-        _updateGhost(nowMs) {
-            if (!this._ghostActive) return;
-            const ghost = this._lastSeen;
-            const dt = Math.max(0, nowMs - ghost.lostAtMs);
-            ghost.lla[0] = this._ghostStart[0] + ghost.veLat * dt;
-            ghost.lla[1] = this._ghostStart[1] + ghost.veLon * dt;
-            ghost.lla[2] = this._ghostStart[2] + ghost.veAlt * dt;
+        _updateGhosts(nowMs) {
+            for (const entry of this._entries.values()) {
+                if (entry.ghostActive) this._updateEntryGhost(entry, nowMs);
+            }
         }
 
         _refreshLivePositions() {
@@ -898,94 +970,79 @@
                     }
                 }
             }
-            if (
-                this.designatedId !== null &&
-                this.designated &&
-                !this.designatedLost &&
-                !this._ghostActive
-            ) {
-                const ghost = this._lastSeen;
-                const live = this.designated;
-                ghost.lla[0] = live.lla[0];
-                ghost.lla[1] = live.lla[1];
-                ghost.lla[2] = live.lla[2];
+            for (const entry of this._entries.values()) {
+                if (!entry.track || entry.lost) continue;
+                const live = entry.track;
+                entry.ghost.lla[0] = live.lla[0];
+                entry.ghost.lla[1] = live.lla[1];
+                entry.ghost.lla[2] = live.lla[2];
             }
         }
 
         _updateOcclusion(nowMs, cfg) {
+            const list = this.designatedTracks;
             if (cfg.trafficOcclusion !== true) {
-                if (this.designated) this.designated.occluded = false;
-                this._lastSeen.occluded = false;
-                this._occlusionId = null;
-                this._occlusionValue = false;
+                for (let i = 0; i < list.length; i++) {
+                    const entry = list[i];
+                    entry.occluded = false;
+                    if (entry.track) entry.track.occluded = false;
+                    if (entry.ghost) entry.ghost.occluded = false;
+                }
                 return;
             }
-            const track = this.designated;
+            if (list.length === 0) return;
+            if (nowMs - this._lastOcclusionMs < OCCLUSION_INTERVAL_MS) return;
+            this._lastOcclusionMs = nowMs;
+            const entry = list[this._occlusionCursor % list.length];
+            this._occlusionCursor = (this._occlusionCursor + 1) % list.length;
+            const track = entry && entry.track;
             if (!track) return;
-            if (nowMs - this._lastOcclusionMs < OCCLUSION_INTERVAL_MS) {
-                track.occluded =
-                    this._occlusionId === track.id ? this._occlusionValue : false;
-                return;
-            }
+            let occluded = false;
             const viewer = window.geofs && window.geofs.api && window.geofs.api.viewer;
             const scene = viewer && viewer.scene;
             const camera = scene && scene.camera;
             const globe = scene && scene.globe;
-            if (!camera || !globe || typeof globe.pick !== "function") {
-                this._occlusionId = track.id;
-                this._occlusionValue = false;
-                track.occluded = false;
-                return;
-            }
-            const scratch = getOcclusionScratch();
-            if (!scratch) {
-                this._occlusionId = track.id;
-                this._occlusionValue = false;
-                track.occluded = false;
-                return;
-            }
-            this._lastOcclusionMs = nowMs;
-            const Cesium = scratch.Cesium;
-            const cameraPos = camera.positionWC;
-            const target = scratch.target;
-            const dir = scratch.dir;
-            Cesium.Cartesian3.fromDegrees(
-                track.lla[1],
-                track.lla[0],
-                track.lla[2],
-                Cesium.Ellipsoid.WGS84,
-                target,
-            );
-            Cesium.Cartesian3.subtract(target, cameraPos, dir);
-            const targetDist = Cesium.Cartesian3.magnitude(dir);
-            if (!(targetDist > 1)) {
-                this._occlusionId = track.id;
-                this._occlusionValue = false;
-                track.occluded = false;
-                return;
-            }
-            Cesium.Cartesian3.divideByScalar(dir, targetDist, dir);
-            const ray = scratch.ray;
-            ray.origin.x = cameraPos.x;
-            ray.origin.y = cameraPos.y;
-            ray.origin.z = cameraPos.z;
-            ray.direction.x = dir.x;
-            ray.direction.y = dir.y;
-            ray.direction.z = dir.z;
-            const hit = globe.pick(ray, scene);
-            let occluded = false;
-            if (hit) {
-                const hitDist = Math.hypot(
-                    hit.x - cameraPos.x,
-                    hit.y - cameraPos.y,
-                    hit.z - cameraPos.z,
+            const scratch =
+                camera && globe && typeof globe.pick === "function"
+                    ? getOcclusionScratch()
+                    : null;
+            if (scratch) {
+                const Cesium = scratch.Cesium;
+                const cameraPos = camera.positionWC;
+                const target = scratch.target;
+                const dir = scratch.dir;
+                Cesium.Cartesian3.fromDegrees(
+                    track.lla[1],
+                    track.lla[0],
+                    track.lla[2],
+                    Cesium.Ellipsoid.WGS84,
+                    target,
                 );
-                occluded = hitDist < targetDist - 30;
+                Cesium.Cartesian3.subtract(target, cameraPos, dir);
+                const targetDist = Cesium.Cartesian3.magnitude(dir);
+                if (targetDist > 1) {
+                    Cesium.Cartesian3.divideByScalar(dir, targetDist, dir);
+                    const ray = scratch.ray;
+                    ray.origin.x = cameraPos.x;
+                    ray.origin.y = cameraPos.y;
+                    ray.origin.z = cameraPos.z;
+                    ray.direction.x = dir.x;
+                    ray.direction.y = dir.y;
+                    ray.direction.z = dir.z;
+                    const hit = globe.pick(ray, scene);
+                    if (hit) {
+                        const hitDist = Math.hypot(
+                            hit.x - cameraPos.x,
+                            hit.y - cameraPos.y,
+                            hit.z - cameraPos.z,
+                        );
+                        occluded = hitDist < targetDist - 30;
+                    }
+                }
             }
-            this._occlusionId = track.id;
-            this._occlusionValue = occluded;
+            entry.occluded = occluded;
             track.occluded = occluded;
-            if (track !== this._lastSeen) this._lastSeen.occluded = occluded;
+            if (entry.ghost) entry.ghost.occluded = occluded;
         }
 
         update(nowMsArg, cfg, snap, frame) {
@@ -1002,7 +1059,7 @@
                 return;
             }
             this._refreshLivePositions();
-            this._updateGhost(now);
+            this._updateGhosts(now);
             if (now - this._lastEvalMs >= EVAL_INTERVAL_MS) {
                 this._lastEvalMs = now;
                 this._evaluate(now, cfg, snap);

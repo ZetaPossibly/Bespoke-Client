@@ -122,6 +122,9 @@
                 clampToAperture(x, y, inFront, margin, out) {
                     return self.clampToAperture(x, y, inFront, margin, out);
                 },
+                behindDirection(lla, out) {
+                    return self.behindDirection(lla, out);
+                },
             };
             return this.frame;
         }
@@ -678,7 +681,7 @@
                 });
                 apertureVisible = canvasW > 0 && canvasH > 0;
             } else if (mode === "helmet") {
-                const visorDeg = clamp(finiteOr(safeCfg.visorFovDeg, 40), 20, 50);
+                const visorDeg = clamp(finiteOr(safeCfg.visorFovDeg, 40), 20, 120);
                 const base = visorDeg * pxPerDeg;
                 const shape = safeCfg.visorShape === "circle" ? "circle" : "roundRect";
                 let w;
@@ -760,6 +763,50 @@
                 (cameraMode === "free" && !!safeCfg.allowFree);
 
             return frame;
+        }
+
+        behindDirection(lla, out) {
+            const result = out || {};
+            result.x = 0;
+            result.y = 1;
+            if (!lla || lla.length < 3) return result;
+            if (!this._ensureScratch()) return result;
+            const viewer = this._resolveViewer();
+            const scene = viewer && viewer.scene;
+            const camera = scene && scene.camera;
+            if (!scene || !camera || !camera.rightWC || !camera.upWC) return result;
+            const lat = lla[0];
+            const lon = lla[1];
+            const alt = lla[2];
+            if (
+                typeof lat !== "number" ||
+                typeof lon !== "number" ||
+                typeof alt !== "number" ||
+                !Number.isFinite(lat) ||
+                !Number.isFinite(lon) ||
+                !Number.isFinite(alt)
+            ) {
+                return result;
+            }
+            const Cesium = window.Cesium;
+            if (!Cesium || !Cesium.Cartesian3) return result;
+            const scratch = this.scratch;
+            Cesium.Cartesian3.fromDegrees(
+                lon,
+                lat,
+                alt,
+                Cesium.Ellipsoid.WGS84,
+                scratch.target,
+            );
+            Cesium.Cartesian3.subtract(scratch.target, camera.positionWC, scratch.diff);
+            const x = Cesium.Cartesian3.dot(scratch.diff, camera.rightWC);
+            const y = -Cesium.Cartesian3.dot(scratch.diff, camera.upWC);
+            if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) {
+                return result;
+            }
+            result.x = x;
+            result.y = y;
+            return result;
         }
 
         clampToAperture(x, y, inFront, margin, out) {
